@@ -1,3 +1,5 @@
+#![expect(clippy::result_large_err, reason="axum routes can return a Response in an Err")]
+
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, MatchedPath, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, Request, StatusCode};
@@ -205,7 +207,10 @@ async fn healthcheck(State(state): State<Arc<ServiceState>>) -> axum::response::
             }
             Err(format!("{label} failed"))
         },
-        Err(_) => Err(format!("{label} timed out")),
+        Err(_) => {
+            tracing::warn!("{label} healthcheck timed out after {check_time:?}");
+            Err(format!("{label} timed out"))
+        },
     };
 
     try_join! {
