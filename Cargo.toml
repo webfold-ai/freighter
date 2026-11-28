@@ -88,10 +88,7 @@ struct_field_names = "allow"
 [profile.release]
 debug = true
 
-# Mirrors lore's own workspace patch: lore-transport (a transitive dep of the new lore-storage
-# path dependency in freighter-storage) needs Lore's vendored quinn-proto fork's API, not vanilla
-# crates.io quinn-proto -- a `[patch]` directive is workspace-root-scoped in Cargo, so it doesn't
-# propagate through a path dependency into another project's crate; this repeats the same patch
-# here rather than leaving freighter's build resolving an incompatible quinn-proto version.
-[patch.crates-io]
-quinn-proto = { path = "../lore/vendor/quinn-proto" }
+# The `lore` feature of freighter-storage needs Lore's vendored quinn-proto fork (lore-transport), which a
+# `[patch]` here cannot name hermetically: the old `path = "../lore/vendor/quinn-proto"` did not exist in a
+# standalone checkout and broke EVERY build, feature on or off. Build with `--features lore` only with a
+# local `[patch.crates-io]` in an uncommitted `.cargo/config.toml`.

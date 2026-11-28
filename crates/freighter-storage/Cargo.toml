@@ -35,7 +35,7 @@ hex = { workspace = true }
 # previous sibling-directory path layout (`../../../lore/lore-storage`) was unresolvable in a
 # standalone checkout; the git dep makes the build hermetic. Bump the rev when the lore fork
 # gets a stable tag.
-lore-storage = { git = "https://github.com/Tasmanian-Cloud/lore.git", rev = "4bffa76bc782a6ed7354111ac3e733db2aec50c9", path = "lore-storage", optional = true }
+lore-storage = { git = "https://github.com/Tasmanian-Cloud/lore.git", rev = "4bffa76bc782a6ed7354111ac3e733db2aec50c9", optional = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
