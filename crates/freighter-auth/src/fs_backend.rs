@@ -55,7 +55,7 @@ impl FsAuthProvider {
         out.push_str(TOKEN_PREFIX);
         base64_serde::encode(bare_token, &mut out);
         debug_assert!(out.starts_with(TOKEN_PREFIX) && out.len() > bare_token.len());
-        debug_assert_eq!(self.token_from_str(&out).expect(&out), self.hash_token(bare_token));
+        debug_assert!(self.token_from_str(&out).expect("token round-trip") == self.hash_token(bare_token));
         out
     }
 
