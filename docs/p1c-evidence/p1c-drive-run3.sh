@@ -1,5 +1,6 @@
 #!/bin/bash
 # RECORD OF WHAT RAN (run 3, 2026-12-06), not a reusable tool: it names this staging host layout. It ran against the versions of oci-conformance.sh and oci-bench.sh BEFORE the review changes of #12 (no CONF_* switches, no bench assertions, layer.bin deleted by this driver).
+# CHANGED AFTER THE RUN (review of #12): the "GET /v2/ with the key" check of the throw-away baseline key originally passed the Authorization header on the curl COMMAND LINE; this copy passes it on stdin (curl -K -), so no secret is on argv. Nothing else differs from what ran.
 # P1c driver, runs on the staging host as root. Transcript = the receipts. Self-minted auth only (not the Cloudflare Access path); everything storage=fs.
 export PATH=/opt/rust/cargo/bin:/usr/sbin:/sbin:/usr/bin:/bin RUSTUP_HOME=/opt/rust/rustup
 export FREIGHTER_PROOF_SELF_MINTED_AUTH=yes FREIGHTER_PEPPER_STAGING=/etc/freighter/pepper-nix FREIGHTER_TOKEN_STAGING=/etc/freighter/self/tok-nix FREIGHTER_S3_UNIT=freighter-s3 FREIGHTER_CLIENT_DIR=/var/lib/freighter-client
@@ -81,7 +82,7 @@ systemd-run --quiet --unit=summ-baseline --property=DynamicUser=yes --property=S
 sleep 5
 BP=$(systemctl show -p MainPID --value summ-baseline)
 echo "    baseline up: $(systemctl is-active summ-baseline) pid=$BP exe=$(readlink /proc/$BP/exe) listeners=$(ss -ltnp | grep "pid=$BP," | awk '{print $4}' | tr '\n' ' ')"
-echo "    baseline GET /v2/ with the key: $(curl -s -o /dev/null -w '%{http_code}' -H "$(printf 'Authorization: Basic %s' "$(printf 'ci:%s' "$(cat $C/key-baseline)" | base64 -w0)")" http://127.0.0.1:3500/v2/)  without: $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3500/v2/)"
+echo "    baseline GET /v2/ with the key: $(printf 'header = "Authorization: Basic %s"\n' "$(printf 'ci:%s' "$(cat $C/key-baseline)" | base64 -w0)" | curl -s -o /dev/null -w '%{http_code}' -K - http://127.0.0.1:3500/v2/)  without: $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3500/v2/)"
 $D/oci-conformance.sh "baseline summ 1b1604b9 (own defaults: UI, discovery API, pull counts, purge on)" http://127.0.0.1:3500 $C/key-baseline $C/report-base as-is 2>&1 | cut -c1-260
 echo "=== 3b. BASELINE wrong-credential control"
 $D/oci-conformance.sh "baseline WRONG credential" http://127.0.0.1:3500 $C/key-baseline $C/report-base-wrong wrong 2>&1 | grep -v '^\[profile\]' | cut -c1-260

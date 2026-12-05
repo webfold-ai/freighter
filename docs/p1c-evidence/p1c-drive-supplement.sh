@@ -1,5 +1,6 @@
 #!/bin/bash
 # P1c supplement driver (review dispositions b, c, d), runs on the staging host as root. The transcript is the receipt.
+# CHANGED AFTER THE RUN (review of #12): the "GET /v2/ with the key" check of the throw-away baseline key originally passed the Authorization header on the curl COMMAND LINE; this copy passes it on stdin (curl -K -), so no secret is on argv. Nothing else differs from what ran.
 # RECORD OF WHAT RAN, not a reusable tool: it names this staging host's layout (/root/deploy, /opt/freighter/releases, systemd units, ports 3000/3500).
 # Self-minted authentication only (not the Cloudflare Access path); everything storage=fs. No secret is printed; throw-away credentials live in 0600 files under /root/conf and are removed at the end.
 #   b. conformance v1.1.1 with OCI_AUTOMATIC_CROSSMOUNT=1 on Freighter [oci=on storage=fs] and on the unmodified upstream summ, same host and profile as run 3 (only that variable differs)
@@ -58,7 +59,7 @@ base_up() {
     $SUMM serve --listen 127.0.0.1:3500 --data-dir /var/lib/summ-baseline --auth-mode private
   sleep 5
   BP=$(systemctl show -p MainPID --value summ-baseline)
-  echo "    baseline up: $(systemctl is-active summ-baseline) pid=$BP exe=$(readlink /proc/$BP/exe) GET /v2/ with the key $(curl -s -o /dev/null -w '%{http_code}' -H "$(printf 'Authorization: Basic %s' "$(printf 'ci:%s' "$(cat $C/key-baseline)" | base64 -w0)")" http://127.0.0.1:3500/v2/), without $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3500/v2/)"
+  echo "    baseline up: $(systemctl is-active summ-baseline) pid=$BP exe=$(readlink /proc/$BP/exe) GET /v2/ with the key $(printf 'header = "Authorization: Basic %s"\n' "$(printf 'ci:%s' "$(cat $C/key-baseline)" | base64 -w0)" | curl -s -o /dev/null -w '%{http_code}' -K - http://127.0.0.1:3500/v2/), without $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3500/v2/)"
 }
 base_down() { systemctl stop summ-baseline; rm -rf /var/lib/private/summ-baseline $C/baseline.env $C/key-baseline; }
 # what each registry answers, with a WRONG credential, to the requests the runner falls back to when a POST gave no Location (a PUT on the base URL) and to a plain upload POST

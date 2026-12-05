@@ -33,7 +33,7 @@ OCI_TEST_CONTENT_MANAGEMENT=1
 OCI_HIDE_SKIPPED_WORKFLOWS=0
 OCI_DEBUG=0
 OCI_AUTOMATIC_CROSSMOUNT=${XM:-<unset>}$([ -z "$XM" ] && echo " (the two automatic-cross-mount specs are skipped; whether a registry mounts without a source is an implementation choice)")$([ "$XM" = 1 ] && echo " (the specs expect a mount WITHOUT a from= source to succeed with 201)")$([ "$XM" = 0 ] && echo " (the specs expect a mount without a from= source to NOT be honoured: a 202 upload session)")
-OCI_DELETE_MANIFEST_BEFORE_BLOBS=${DM:-<unset>}$([ -z "$DM" ] && echo " (runner default: teardown deletes blobs first)")$([ "$DM" = 1 ] && echo " (changes only the TEARDOWN order, for registries that refuse to delete a blob a manifest still references)")
+OCI_DELETE_MANIFEST_BEFORE_BLOBS=${DM:-<unset>}$([ -z "$DM" ] && echo " (runner default, setup.go v1.1.1: teardown deletes MANIFESTS first, then blobs)")$([ "$DM" = 1 ] && echo " (same as the runner default: teardown deletes MANIFESTS first, then blobs; only the TEARDOWN order differs)")$([ "$DM" = 0 ] && echo " (teardown deletes BLOBS first, then manifests; only the TEARDOWN order differs)")
 OCI_REPORT_DIR=$REPORT
 unset: OCI_SKIP_EMPTY_LAYER_PUSH_TEST (the empty-layer test runs), OCI_AUTH_SCOPE (Basic credentials, no token service), OCI_MANIFEST_DIGEST / OCI_TAG_NAME / OCI_BLOB_DIGEST / OCI_TAG_LIST (the runner sets up its own content)
 EOF
