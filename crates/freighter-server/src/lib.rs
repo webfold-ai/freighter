@@ -154,7 +154,7 @@ async fn metrics_layer(request: Request<Body>, next: Next) -> Response {
 async fn x_powered_by(request: Request<Body>, next: Next) -> Response {
     let mut response = next.run(request).await;
     response.headers_mut().insert("x-powered-by", HeaderValue::from_static(concat!("freighter/", env!("CARGO_PKG_VERSION"))));
-    response.headers_mut().insert(header::SERVER, HeaderValue::from_static("axum/0.7"));
+    response.headers_mut().insert(header::SERVER, HeaderValue::from_static("axum/0.8"));
     response
 }
 
