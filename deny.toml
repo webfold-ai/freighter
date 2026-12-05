@@ -1,5 +1,16 @@
-# Licence policy for the Freighter workspace (checked with `cargo deny check licenses`).
-# Permissive licences only; RocksDB (optional `rocksdb` feature of freighter-oci-summ-meta) is Apache-2.0 OR GPL-2.0 and is used under Apache-2.0.
+# Licence policy for the Freighter workspace, checked with `cargo deny check licenses`.
+#
+# What this does and does not check:
+# - cargo-deny reads each crate's declared licence EXPRESSION from its metadata. It does not read licence files and it never mentions
+#   RocksDB's GPL-2.0 option: RocksDB is Apache-2.0 OR GPL-2.0 and "Apache-2.0 chosen" is enforced by the `rocksdb` feature of
+#   freighter-oci-summ-meta being OFF by default (the dependency is not in the default build graph: `cargo tree -i rocksdb` finds nothing).
+# - Only the [licenses] section is configured. Advisories, bans and sources checks are NOT configured yet (follow-up on docs/REGISTRY-PLAN.md).
+#
+# The allow-list is the set of licences present in the lock file (`cargo deny list`). Two entries are reachable only with ALL features on, never in the default build graph:
+#   MPL-2.0  -> option-ext, via directories -> lore-base -> lore-storage, the optional `lore` storage feature of the existing freighter-storage crate (not part of this change);
+#   OpenSSL  -> aws-lc-fips-sys, the AWS-LC FIPS module pulled in by the `fips` features of aws-lc-rs (including freighter-oci-ocync-distribution's `fips`, off by default).
+# Anything else that introduces a new licence fails this check and gets a human decision.
+# `unused-allowed-license = "allow"` keeps entries such as CC0-1.0 or BSL-1.0 from warning when a dependency update drops their only user.
 [licenses]
 version = 2
 allow = [
@@ -13,9 +24,9 @@ allow = [
   "CC0-1.0",
   "Unlicense",
   "Unicode-3.0",
-  "OpenSSL",
   "CDLA-Permissive-2.0",
   "MPL-2.0",
+  "OpenSSL",
   "BSL-1.0",
   "0BSD",
 ]

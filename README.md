@@ -137,3 +137,7 @@ See [NOTICE](NOTICE). Code taken into this repository keeps its own licence text
 | ocync | https://github.com/clowdhaus/ocync | Apache-2.0 ([LICENSE.ocync](LICENSE.ocync)) | `crates/freighter-oci-ocync-*` | taken in (P0), not wired |
 | Trow | https://github.com/Trow-Registry/trow | Apache-2.0 ([LICENSE.trow](LICENSE.trow)) | none yet | planned (P3) |
 | RocksDB (via `librocksdb-sys`, optional `rocksdb` feature of `freighter-oci-summ-meta`) | https://github.com/facebook/rocksdb | Apache-2.0 OR GPL-2.0: Apache-2.0 chosen | not built by default | interim metadata engine |
+
+Licence checks: `deny.toml` is checked with `cargo deny check licenses`. It reads each crate's declared licence expression only; it does not see RocksDB's GPL-2.0 option, so
+"Apache-2.0 chosen" for RocksDB is enforced by the `rocksdb` feature being off by default (it is not in the default build graph). MPL-2.0 and OpenSSL are allowed only for crates reachable with all features on and never in the default graph
+(option-ext via the optional `lore` storage feature of the existing freighter-storage crate; aws-lc-fips-sys via the `fips` features), as explained in `deny.toml`. Only `[licenses]` is configured: advisories, bans and sources checks are not set up yet (a follow-up listed in [docs/REGISTRY-PLAN.md](docs/REGISTRY-PLAN.md)).

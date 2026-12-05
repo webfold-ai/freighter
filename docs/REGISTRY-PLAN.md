@@ -38,6 +38,10 @@ Remaining difference, stated precisely: this repository has **no OCI surface** u
 - **P3** Trow proxy cache and admission control.
 - **P4** compose-stack deployment under the zero-drift parity rule; pull by registry digest in place of save/load delivery.
 
+## Follow-ups (not part of a phase)
+- Configure the remaining `cargo deny` checks (advisories, bans, sources) in `deny.toml`; today only `[licenses]` is set up.
+- Replace the generic copyright holder in `LICENSE-MIT` ("The Freighter authors") with the exact legal entity (owner decision).
+
 ## Rule
 **Equivalence with an upstream product is claimed only with an acceptance receipt per capability**: the same user action, authority boundary and outcome through
 OUR managed entry point (for example: an OCI conformance run, a pull-by-digest through our registry, a sync run with counts). A vendored crate, a compiling workspace or a unit test supports
