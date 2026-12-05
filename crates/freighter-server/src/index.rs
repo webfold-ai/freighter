@@ -17,7 +17,7 @@ const CARGO_AUTH_REQUIRED_ERROR: &str = "error: This registry requires cargo aut
 pub fn index_router() -> Router<Arc<ServiceState>> {
     Router::new()
         .route("/config.json", get(config))
-        .route("/*crate_index_path", get(get_sparse_meta))
+        .route("/{*crate_index_path}", get(get_sparse_meta))
         .fallback(handle_index_fallback)
 }
 

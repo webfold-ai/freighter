@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 pub fn downloads_router() -> Router<Arc<ServiceState>> {
     Router::new()
-        .route("/:name/:version", get(serve_crate))
+        .route("/{name}/{version}", get(serve_crate))
         .fallback(handle_downloads_fallback)
 }
 
