@@ -1,0 +1,26 @@
+Freighter
+Copyright (c) The Freighter authors
+
+Freighter is a fork of cloudflare/freighter (https://github.com/cloudflare/freighter), whose Cargo manifests declare
+"MIT OR Apache-2.0". Neither upstream nor this fork carried licence files before LICENSE-MIT and LICENSE-APACHE were added
+here; they apply to the Freighter code under both names. The copyright holder line in LICENSE-MIT is deliberately generic
+("The Freighter authors"); the repository owner may replace it with the exact legal entity.
+
+This product includes software taken into this repository from the projects below. Each keeps its own licence text
+(LICENSE.<name>, unchanged) and its own copyright notices; see UPSTREAM.md for the exact upstream commit and the changes made.
+
+summ (Apache-2.0), https://github.com/summcr/summ
+  Upstream NOTICE, reproduced unchanged:
+  ---
+  summ
+  Copyright 2026 Ren Shao
+
+  This product includes software developed at
+  summ (https://github.com/renshao/summ).
+  ---
+
+ocync (Apache-2.0), https://github.com/clowdhaus/ocync
+  Upstream carries no NOTICE file.
+
+Trow (Apache-2.0), https://github.com/Trow-Registry/trow
+  Not yet taken in (phase P3); its licence text is kept as LICENSE.trow so that the later take-in starts clean.

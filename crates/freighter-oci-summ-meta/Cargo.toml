@@ -1,0 +1,36 @@
+[package]
+name = "freighter-oci-summ-meta"
+version = "0.1.1"
+edition = "2021"
+license = "Apache-2.0"
+description = "Hard fork of summ-meta (MetaEngine trait, interner, migrations) taken into the Freighter workspace; engines behind features"
+publish = false
+
+[lib]
+name = "summ_meta"
+
+[dependencies]
+summ-core = { package = "freighter-oci-summ-core", path = "../freighter-oci-summ-core" }
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", features = ["alloc"] }
+redb = { version = "4", optional = true }
+rocksdb = { version = "0.25", optional = true }
+parking_lot = "0.12"
+lru = "0.19"
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+default = []
+# Test-instrument engine (pure Rust), as upstream.
+redb = ["dep:redb"]
+# The RocksDB engine (C++ dependency, static link). Off by default: the native replacement is an iotadb-table MetaEngine (UPSTREAM.md).
+rocksdb = ["dep:rocksdb"]
+
+[package.metadata.upstream]
+repo = "https://github.com/summcr/summ"
+path = "summ-meta"
+commit = "1b1604b943e951e278477294b783d72d5707eec7"
+license = "Apache-2.0"
+# changes from upstream: see UPSTREAM.md

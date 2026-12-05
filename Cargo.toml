@@ -9,6 +9,13 @@ members = [
     "crates/freighter-fs-index",
     "crates/freighter-server",
     "crates/freighter-storage",
+    "crates/freighter-oci-summ-core",
+    "crates/freighter-oci-summ-meta",
+    "crates/freighter-oci-summ-registry",
+    "crates/freighter-oci-summ-storage",
+    "crates/freighter-oci-summ-server-handlers",
+    "crates/freighter-oci-ocync-distribution",
+    "crates/freighter-oci-ocync-sync",
 ]
 default-members = ["crates/freighter"]
 

@@ -1,0 +1,24 @@
+[package]
+name = "freighter-oci-summ-core"
+version = "0.1.1"
+edition = "2021"
+license = "Apache-2.0"
+description = "Hard fork of summ-core (OCI types, digests, key schema) taken into the Freighter workspace"
+publish = false
+
+[lib]
+name = "summ_core"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+postcard = { version = "1", features = ["alloc"] }
+
+[package.metadata.upstream]
+repo = "https://github.com/summcr/summ"
+path = "summ-core"
+commit = "1b1604b943e951e278477294b783d72d5707eec7"
+license = "Apache-2.0"
+# changes from upstream: see UPSTREAM.md

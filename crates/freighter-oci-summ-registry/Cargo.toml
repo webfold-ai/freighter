@@ -1,0 +1,31 @@
+[package]
+name = "freighter-oci-summ-registry"
+version = "0.1.1"
+edition = "2021"
+license = "Apache-2.0"
+description = "Hard fork of summ-registry (OCI Distribution operations as atomic writes, tags, history, purge) taken into the Freighter workspace"
+publish = false
+
+[lib]
+name = "summ_registry"
+
+[dependencies]
+summ-core = { package = "freighter-oci-summ-core", path = "../freighter-oci-summ-core" }
+summ-meta = { package = "freighter-oci-summ-meta", path = "../freighter-oci-summ-meta" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+postcard = { version = "1", features = ["alloc"] }
+zstd = "0.14"
+sha2 = "0.11"
+oci-spec = { version = "0.10", default-features = false, features = ["image"] }
+
+[dev-dependencies]
+tempfile = "3"
+summ-meta = { package = "freighter-oci-summ-meta", path = "../freighter-oci-summ-meta", features = ["redb"] }
+
+[package.metadata.upstream]
+repo = "https://github.com/summcr/summ"
+path = "summ-registry"
+commit = "1b1604b943e951e278477294b783d72d5707eec7"
+license = "Apache-2.0"
+# changes from upstream: see UPSTREAM.md

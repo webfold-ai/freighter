@@ -1,0 +1,49 @@
+[package]
+name = "freighter-oci-ocync-distribution"
+version = "0.9.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Hard fork of ocync-distribution (OCI Distribution client) taken into the Freighter workspace"
+publish = false
+
+[lib]
+name = "ocync_distribution"
+
+[features]
+# Upstream defaults to fips (aws-lc-fips-sys needs a Go toolchain). Freighter's default is non-fips; fips stays selectable.
+default = ["non-fips"]
+fips = ["aws-lc-rs/fips", "rustls/fips"]
+non-fips = ["aws-lc-rs/aws-lc-sys"]
+
+[dependencies]
+aws-lc-rs = { version = "1", default-features = false }
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
+bytes = { version = "1", default-features = false }
+fastrand = { version = "2", default-features = false, features = ["std"] }
+futures-util = { version = "0.3", default-features = false }
+http = { version = "1", default-features = false }
+hex = { version = "0.4", default-features = false, features = ["alloc"] }
+regex-lite = { version = "0.1", default-features = false, features = ["std", "string"] }
+reqwest = { version = "0.13", default-features = false, features = ["query", "system-proxy", "http2", "rustls-no-provider", "stream", "json", "form"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+thiserror = { version = "2", default-features = false }
+tokio = { version = "1", default-features = false, features = ["net", "process", "sync", "time"] }
+tracing = { version = "0.1", default-features = false }
+url = { version = "2", default-features = false }
+
+[dev-dependencies]
+httpdate = { version = "1", default-features = false }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+testcontainers = { version = "0.28", default-features = false, features = ["watchdog"] }
+tokio = { version = "1", default-features = false, features = ["sync", "time", "test-util", "macros", "rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+wiremock = { version = "0.6", default-features = false }
+
+[package.metadata.upstream]
+repo = "https://github.com/clowdhaus/ocync"
+path = "crates/ocync-distribution"
+commit = "37474712c70d1d1e8d21cc0b5359e528496ed068"
+license = "Apache-2.0"
+# changes from upstream: see UPSTREAM.md

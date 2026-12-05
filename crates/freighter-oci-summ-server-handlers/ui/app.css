@@ -1,0 +1,754 @@
+/*
+ * The whole visual system. No framework, no build step, no CDN - a registry is
+ * exactly the kind of service that runs in an air-gapped network, and a UI that
+ * needs the public internet to render is useless there.
+ *
+ * Colour lives in custom properties defined twice: once for light, once inside
+ * a `prefers-color-scheme` block. Nothing below the palette names a literal
+ * colour, so the dark theme is the palette and nothing else.
+ */
+
+:root {
+  --bg:            #ffffff;
+  --bg-subtle:     #f6f8fa;
+  --bg-raised:     #ffffff;
+  --bg-hover:      #f6f8fa;
+  --border:        #d8dee4;
+  --border-subtle: #e6ebf0;
+  --text:          #1f2328;
+  --text-muted:    #656d76;
+  --text-faint:    #8c959f;
+  --accent:        #0b7285;
+  --accent-soft:   #e5f2f5;
+  /* What sits *on* the accent - the logo glyph knocked out of its tile. It is
+     a separate token because it is not simply white: the dark accent is light
+     enough that white on it does not carry. */
+  --on-accent:     #ffffff;
+  /* Tag events. Two states, and they must read as a pair without either one
+     shouting: a delete here is an ordinary operation, not an error. */
+  --created:       #1a7f37;
+  --created-soft:  #e8f5ec;
+  --deleted:       #9a3412;
+  --deleted-soft:  #fbeee7;
+  /* The contribution wall. Five steps, level 0 being "nothing happened" -
+     which must read as an empty cell rather than as a faint count, or a quiet
+     week looks like a busy one. The four live steps are the accent at
+     increasing strength, so the wall follows the theme like everything else. */
+  --wall-0:        #ebedf0;
+  --wall-1:        #b9dde5;
+  --wall-2:        #7bc2cf;
+  --wall-3:        #3d9cae;
+  --wall-4:        #0b7285;
+  /* Destructive. Distinct from `--deleted`, which is a *tag event* and must
+     read as ordinary: this one is a control that removes a repository, so it
+     is allowed to be loud. */
+  --danger:        #b42318;
+  --danger-hover:  #912018;
+  --danger-soft:   #fdf0ee;
+  /* What sits *on* the danger fill, for the same reason `--on-accent` exists:
+     the dark theme's red is light enough that white on it does not carry. */
+  --on-danger:     #ffffff;
+  --shadow:        0 1px 2px rgba(31, 35, 40, .06);
+  --radius:        8px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:            #0d1117;
+    --bg-subtle:     #131920;
+    --bg-raised:     #161b22;
+    --bg-hover:      #1c232c;
+    --border:        #2a313c;
+    --border-subtle: #21262d;
+    --text:          #e6edf3;
+    --text-muted:    #9198a1;
+    --text-faint:    #6e7681;
+    --accent:        #56c8dd;
+    --accent-soft:   #12303a;
+    --wall-0:        #1c232c;
+    --wall-1:        #16404b;
+    --wall-2:        #1d6274;
+    --wall-3:        #2f97ae;
+    --wall-4:        #56c8dd;
+    --on-accent:     #0d1117;
+    --created:       #4ac26b;
+    --created-soft:  #12261a;
+    --deleted:       #ec8e5c;
+    --deleted-soft:  #2a1a13;
+    --danger:        #e5534b;
+    --danger-hover:  #f07a72;
+    --danger-soft:   #2a1512;
+    --on-danger:     #0d1117;
+    --shadow:        0 1px 2px rgba(0, 0, 0, .3);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 var(--sans);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.shell {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: 12px; top: 12px;
+  z-index: 10;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+}
+
+/* ---- top bar ---------------------------------------------------------- */
+
+.topbar {
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  font-weight: 600;
+}
+.brand:hover { text-decoration: none; }
+
+.brand-mark {
+  display: block;
+  width: 24px; height: 24px;
+  flex: none;
+}
+.brand-mark .tile  { fill: var(--accent); }
+.brand-mark .glyph { stroke: var(--on-accent); }
+
+.host {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.topbar-nav { margin-left: auto; font-size: 13px; }
+.topbar-nav a { color: var(--text-muted); }
+
+/* ---- page furniture --------------------------------------------------- */
+
+/* `main.shell`, not `main`: the element carries `.shell`, whose `padding`
+   shorthand resets all four sides, and a bare type selector loses to it on
+   specificity regardless of source order. So the vertical padding here read as
+   0 and the page title sat hard against the top bar's border. Any rule adding
+   vertical padding to a `.shell` element has to out-specify the shorthand. */
+main.shell { flex: 1; padding-top: 40px; padding-bottom: 56px; }
+
+.crumbs {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.crumbs a { color: var(--text-muted); }
+.crumbs .sep { padding: 0 6px; color: var(--text-faint); }
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
+h1 .mono { font-family: var(--mono); font-size: 20px; }
+
+.subtitle {
+  margin: 0 0 24px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.foot {
+  padding-top: 16px;
+  padding-bottom: 24px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.foot a { color: var(--text-faint); }
+.foot .dot { padding: 0 8px; }
+
+/* ---- search ----------------------------------------------------------- */
+
+.toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.search {
+  position: relative;
+  flex: 1;
+  max-width: 380px;
+}
+
+.search input {
+  width: 100%;
+  padding: 7px 11px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  outline: none;
+}
+.search input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.search input::placeholder { color: var(--text-faint); }
+
+.count {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+/* ---- stat strip ------------------------------------------------------- */
+
+/* Four fixed columns, dropping to two - never `auto-fit`. With four stats an
+   auto-fit track count of three leaves one orphan cell, and because the grid
+   draws its gaps as a background the orphan renders as a broken grey tile
+   rather than as empty space. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.stat {
+  background: var(--bg-raised);
+  padding: 14px 16px;
+}
+.stat dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--text-muted);
+  margin: 0 0 4px;
+}
+.stat dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.stat dd .unit {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 3px;
+}
+
+/* ---- tabs ------------------------------------------------------------- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 16px;
+}
+
+.tab {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  background: none;
+  border-top: 0; border-left: 0; border-right: 0;
+  font-family: inherit;
+}
+.tab:hover { color: var(--text); text-decoration: none; }
+.tab[aria-selected="true"] {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.tab .n {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+/* ---- lists ------------------------------------------------------------ */
+
+.list {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+.row:first-child { border-top: 0; }
+a.row { color: inherit; }
+a.row:hover { background: var(--bg-hover); text-decoration: none; }
+
+.row-main { min-width: 0; flex: 1; }
+
+.row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+a.row:hover .row-title { color: var(--accent); }
+
+.row-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.row-meta {
+  display: flex;
+  gap: 22px;
+  flex: none;
+  text-align: right;
+}
+.row-meta div { min-width: 58px; }
+.row-meta .v {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.row-meta .k {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+/* ---- small parts ------------------------------------------------------ */
+
+.mono { font-family: var(--mono); }
+
+.digest {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chip {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+/* Chips butt against each other without this: they are appended as siblings
+   with no whitespace between them, which is deliberate - a text node would be
+   selectable and would end up in a copied line. */
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chip.tag {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+a.chip.tag { text-decoration: none; }
+a.chip.tag:hover { text-decoration: underline; }
+
+.chip.created,
+.chip.deleted {
+  border-color: transparent;
+  font-weight: 500;
+  /* The two labels are different lengths, and a timeline of ragged left edges
+     is much harder to scan than one column of aligned rows. */
+  min-width: 58px;
+  text-align: center;
+}
+.chip.created { background: var(--created-soft); color: var(--created); }
+.chip.deleted { background: var(--deleted-soft); color: var(--deleted); }
+
+/* A deleted event names a manifest that may be gone, so its row is not a link.
+   It still has to look like a row rather than like a failure. */
+.row.gone { cursor: default; }
+.row.gone .digest { text-decoration: line-through; }
+
+/* The history section on a manifest page follows a full list, so it needs
+   more air above it than a heading normally would. */
+h2.section {
+  margin: 32px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.more {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--accent);
+  background: var(--bg-subtle);
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+.more:hover { background: var(--bg-hover); }
+.more[disabled] { color: var(--text-faint); cursor: default; }
+
+.empty, .loading, .error {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 32px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.error { border-style: solid; border-color: var(--border); }
+.error .code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-faint);
+  display: block;
+  margin-top: 6px;
+}
+.empty .hint {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* ---- key/value table on a manifest page -------------------------------- */
+
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 24px;
+  margin: 0;
+  padding: 16px;
+  font-size: 13px;
+}
+.kv dt { color: var(--text-muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .shell { padding: 0 16px; }
+  .row { flex-wrap: wrap; }
+  .row-meta { gap: 18px; text-align: left; }
+  .kv { grid-template-columns: 1fr; gap: 2px 0; }
+  .kv dd { margin-bottom: 10px; }
+}
+
+/* ---- pull counts ------------------------------------------------------- */
+
+/*
+ * Two grids of the same cell: thirty days, then the last twenty-four hours.
+ * Both are the contribution-wall shape, because "is this pulled, and when" is
+ * a glance rather than a reading exercise, and because the data is literally
+ * that - one bucket per day, each holding a count per hour.
+ *
+ * The cells are a fixed size rather than stretched to the panel. A stretched
+ * grid makes a thirty-cell row of chunky buttons on a wide screen and stops
+ * looking like a wall at all; a fixed cell keeps the two grids the same size as
+ * each other, which is what lets one be read against the other.
+ */
+
+.wall-box {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow);
+  padding: 16px;
+  margin-bottom: 24px;
+}
+
+.wall-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Not an error, and not a footnote either: it is a property of the number. */
+.wall-sub .approx {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.wall-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--text-muted);
+  margin: 18px 0 8px;
+}
+
+/* Which clock the grid above is on. Stated because the two differ: a day
+   bucket is UTC and must stay UTC, while an hour names an instant and can
+   honestly be relabelled. */
+.wall-head .note {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.wall {
+  display: grid;
+  gap: 3px;
+  /* `minmax(0, …)` rather than a bare width: a grid track's default minimum is
+     its content, so without it the strip refuses to shrink and pushes the page
+     sideways on a phone. */
+  grid-auto-rows: minmax(0, 15px);
+  justify-content: start;
+}
+
+.wall.days  { grid-template-columns: repeat(30, minmax(0, 15px)); }
+.wall.hours { grid-template-columns: repeat(24, minmax(0, 15px)); }
+
+.cell {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--wall-0);
+  /* An outline rather than a border: a border on a 15px cell eats a seventh of
+     it, and at level 0 the cell still has to read against the panel it sits on
+     in both themes. */
+  outline: 1px solid rgba(27, 31, 36, .04);
+  outline-offset: -1px;
+}
+
+.cell[data-level="1"] { background: var(--wall-1); }
+.cell[data-level="2"] { background: var(--wall-2); }
+.cell[data-level="3"] { background: var(--wall-3); }
+.cell[data-level="4"] { background: var(--wall-4); }
+
+.wall-legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.wall-legend .cell {
+  width: 11px;
+  height: 11px;
+}
+
+.wall-legend span:first-child { margin-right: 3px; }
+.wall-legend span:last-child  { margin-left: 3px; }
+
+@media (max-width: 480px) {
+  .wall.days  { grid-template-columns: repeat(15, minmax(0, 15px)); }
+}
+
+/* ---- delete a repository ---------------------------------------------- */
+
+/* The only destructive control there is, so it is set apart rather than being
+   one more button in a row: a rule above it, muted until it is opened, and no
+   accent colour anywhere near it. */
+.danger {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.danger-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.danger h2.section { margin-top: 0; }
+
+.danger-note {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.danger-note code {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+}
+
+.danger-head .danger-button { margin-left: auto; flex: none; }
+
+.danger-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.danger-input {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 380px;
+  padding: 7px 11px;
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  outline: none;
+}
+.danger-input:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+.danger-input::placeholder { color: var(--text-faint); }
+
+.danger-button,
+.ghost-button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.danger-button {
+  color: var(--on-danger);
+  background: var(--danger);
+  border: 1px solid var(--danger);
+}
+.danger-button:hover:not(:disabled) {
+  background: var(--danger-hover);
+  border-color: var(--danger-hover);
+}
+/* Disabled until the name has been typed back, which is most of the time this
+   button is on screen - so it has to look inert rather than merely dimmed. */
+.danger-button:disabled {
+  cursor: not-allowed;
+  color: var(--text-faint);
+  background: var(--bg-subtle);
+  border-color: var(--border);
+}
+
+.ghost-button {
+  color: var(--text-muted);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+}
+.ghost-button:hover { color: var(--text); background: var(--bg-hover); }
+
+.danger-status {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.danger-status.failed { color: var(--danger); }
+
+@media (max-width: 480px) {
+  .danger-head { flex-direction: column; gap: 12px; }
+  .danger-head .danger-button { margin-left: 0; }
+}
+
+/* ---- purge, on the catalogue ------------------------------------------- */
+
+/* Borrows the delete section's note, form and status rules and none of its
+   colour: purge reclaims what is already unreferenced, so it is maintenance
+   rather than a thing to be talked out of. */
+.maintenance {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.maintenance h2.section { margin-top: 0; }
+.maintenance .danger-status { min-height: 16px; }

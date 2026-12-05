@@ -1,0 +1,142 @@
+//! Cross-repo blob mount protocol tests against the OCI reference
+//! `registry:2` image (CNCF Distribution).
+//!
+//! Pins the protocol-compliant baseline for `blob_mount`: a committed
+//! source blob returns [`MountResult::Mounted`], a missing source returns
+//! [`MountResult::NotMounted`]. Real-ECR behavior is deliberately not
+//! covered here (see `docs/src/content/registries/ecr.md` -- ECR requires `BLOB_MOUNTING`,
+//! so the client short-circuits and the engine integration test pins
+//! that end-to-end).
+//!
+//! Requirements:
+//! - Docker must be running
+//! - Run with: `cargo test --package ocync-distribution --test registry2_mount`
+
+#[allow(unreachable_pub)]
+mod common;
+
+use bytes::Bytes;
+use futures_util::StreamExt;
+use ocync_distribution::blob::MountResult;
+use ocync_distribution::spec::RepositoryName;
+use ocync_distribution::{Digest, RegistryClient};
+
+use common::{local_client, start_registry, test_digest};
+
+/// Push a blob to `repo` via the monolithic path; returns its digest.
+async fn push_blob(client: &RegistryClient, repo: &RepositoryName, data: &[u8]) -> Digest {
+    client
+        .blob_push(repo, data)
+        .await
+        .expect("blob_push failed")
+}
+
+/// Verify a blob exists in `repo` via HEAD.
+async fn assert_blob_exists(client: &RegistryClient, repo: &RepositoryName, digest: &Digest) {
+    assert!(
+        client
+            .blob_exists(repo, digest)
+            .await
+            .expect("blob_exists HEAD failed"),
+        "blob should exist"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+/// Happy path: push a blob to `source`, mount it to `target`, registry
+/// responds 201 and `MountResult::Mounted` is surfaced to the caller.
+///
+/// Pins the protocol-compliant baseline -- the OCI reference fulfills mount.
+/// Any deviation in the client's response classification (e.g. treating 201
+/// as a fallback upload) would fail here.
+#[tokio::test]
+async fn mount_committed_blob_returns_mounted() {
+    let (_container, url) = start_registry().await;
+    let client = local_client(url);
+
+    // Use different repository prefixes (not sibling names) so this test
+    // also covers the "cross-prefix" mount case -- the OCI spec allows
+    // mount between any two repos on the same registry, and the client's
+    // `from=` query parameter must accept arbitrary repo paths.
+    let source_repo = RepositoryName::new("org-a/service-x").unwrap();
+    let target_repo = RepositoryName::new("org-b/mirror/service-x").unwrap();
+    let data = b"registry2 mount test blob";
+    let digest = push_blob(&client, &source_repo, data).await;
+
+    let result = client
+        .blob_mount(&target_repo, &digest, &source_repo)
+        .await
+        .expect("blob_mount request failed");
+
+    assert!(
+        matches!(result, MountResult::Mounted),
+        "expected registry:2 to fulfill mount, got {result:?}"
+    );
+
+    // Target repo now has the blob at the same digest.
+    assert_blob_exists(&client, &target_repo, &digest).await;
+}
+
+/// When the source blob doesn't exist in `source_repo`, the registry must
+/// return 202 (not 201) and the client surfaces `NotMounted`.
+#[tokio::test]
+async fn mount_missing_source_returns_not_fulfilled() {
+    let (_container, url) = start_registry().await;
+    let client = local_client(url);
+
+    let source_repo = RepositoryName::new("missing/source").unwrap();
+    let target_repo = RepositoryName::new("missing/target").unwrap();
+    // Digest of data that was never pushed anywhere.
+    let digest = test_digest(b"blob that does not exist in any repo");
+
+    let result = client
+        .blob_mount(&target_repo, &digest, &source_repo)
+        .await
+        .expect("blob_mount request failed");
+
+    assert!(
+        matches!(result, MountResult::NotMounted),
+        "expected NotMounted when source missing, got {result:?}"
+    );
+}
+
+/// After a successful mount, the source blob must remain intact in the
+/// source repository. Mount is a reference/copy-on-write operation, not a
+/// move.
+#[tokio::test]
+async fn mount_preserves_source_blob() {
+    let (_container, url) = start_registry().await;
+    let client = local_client(url);
+
+    let source_repo = RepositoryName::new("preserve/source").unwrap();
+    let target_repo = RepositoryName::new("preserve/target").unwrap();
+    let data = b"preserve-after-mount test data";
+    let digest = push_blob(&client, &source_repo, data).await;
+
+    // Mount to target.
+    let result = client
+        .blob_mount(&target_repo, &digest, &source_repo)
+        .await
+        .expect("blob_mount request failed");
+    assert!(matches!(result, MountResult::Mounted));
+
+    // Source still has the blob at the original size; content pulls back bit-for-bit.
+    assert_blob_exists(&client, &source_repo, &digest).await;
+    let stream = client
+        .blob_pull(&source_repo, &digest)
+        .await
+        .expect("source blob_pull after mount failed");
+    let mut body = Vec::new();
+    futures_util::pin_mut!(stream);
+    while let Some(chunk) = stream.next().await {
+        body.extend_from_slice(&chunk.expect("pull chunk"));
+    }
+    assert_eq!(
+        Bytes::from(body),
+        Bytes::from_static(data),
+        "source blob content changed after mount"
+    );
+}

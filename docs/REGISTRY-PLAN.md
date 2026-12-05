@@ -1,0 +1,44 @@
+# Webfold registry plan: one server for crates and OCI images
+
+Owner directive (2026-12-06): lift summ, Trow and ocync into Freighter so that Webfold has ONE registry for crates and OCI images.
+Freighter (this repository) stays the home; there is no new repository. This file records the plan, the feature inventory, the phases and
+the rule for claiming equivalence. Source of the inventory: the upstream READMEs/docs and this repository at the time of writing (read, not run).
+
+## Decisions
+1. Home: this repository. The OCI API becomes a second API surface in the same server: one server, one auth, one storage trait (`StorageProvider`, backed by the iotaDB S3 face) and one index trait.
+2. From **summ**: types/digests/key schema, the Distribution operations as atomic writes, the `/v2` handlers, discovery API, auth modes, pull counters, UI, tag history. Its storage crate is replaced by `StorageProvider`; its `MetaEngine` trait is kept. RocksDB is an interim engine behind a feature; the native engine is an iotaDB-table `MetaEngine` (durable state is iotaDB).
+3. From **Trow**: the proxy-any-registry cache and the admission control, as separate crates behind traits, only after the OCI core passes conformance.
+4. **ocync** is adopted by take-in (`ocync-distribution`, `ocync-sync`) for a `freighter sync` command; the glue is ours (credentials, transfer-state cache on iotaDB).
+5. Licence hygiene comes first: `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, one `LICENSE.<name>` per take-in, `UPSTREAM.md`, a third-party table in the README.
+6. caretaker is unchanged (forge adapters, credential brokering for upstream registries during sync); it does not become a registry.
+7. Our-basis rule: native hashing/codecs on wirefold/apeiron where we touch them; no third-party C library is added, with RocksDB the single recorded and scheduled exception.
+
+## Feature rows: upstream vs ours today
+| Row | summ (Apache-2.0) | Trow (Apache-2.0) | ocync (Apache-2.0) | Ours today (freighter, fork of cloudflare/freighter) |
+| --- | --- | --- | --- | --- |
+| OCI Distribution API (push/pull/manifests/blobs) | yes; claims the OCI conformance suite incl. referrers | yes | client side only (copies between registries) | no: crates only |
+| Blob/metadata storage | embedded RocksDB metadata + content-addressed file tree, no DB process | filesystem | n/a | `StorageProvider` trait (iotaDB S3 face); fs/pg index traits |
+| Tag history ("what names a manifest had") | yes (every tag change, cursor-paged) | no | no | no |
+| Pull stats (per day/hour grids) | yes | no | no | no |
+| Web UI | yes | no | no | no |
+| Auth | open / public-pull / private with API keys | basic + approve/deny | per-registry credentials (ECR, GAR, ACR, ...) | Cloudflare Access / filesystem-auth backends |
+| GC / purge | yes (grace period, dry-run, purge untagged) | partial | additive only | no |
+| Discovery API (repos/tags/manifests, cursor-paged) | yes `/api/v1` | list via curl | n/a | crate index API only |
+| Proxy/cache any upstream registry | no | yes | n/a (it copies) | no |
+| Admission control (approve/deny, k8s validating webhook) | no | yes | no | no |
+| Sync/mirror between registries | no | no | yes (blob dedup, cross-repo mount, streaming, AIMD concurrency, transfer-state cache, tag/platform filters, reports, watch mode, FIPS option) | no |
+| Single binary, no external DB | yes | yes (in-cluster) | yes | pg index optional; fs index exists |
+
+Remaining difference, stated precisely: this repository has **no OCI surface** until P1; every OCI row above is absent today.
+
+## Phases (one PR each; independent review before the next phase starts)
+- **P0** licence hygiene + take-in of the summ and ocync crates (this change): the crates compile in the workspace, their own tests run, nothing is wired, behaviour is unchanged.
+- **P1** OCI API in `freighter-server` over `StorageProvider` + `MetaEngine`; run the OCI distribution-spec conformance suite and record the count; deploy next to the cargo registry; push/pull an image **by digest** through it.
+- **P2** `freighter sync` on `ocync-sync`: mirror digest-pinned base images, with counts.
+- **P3** Trow proxy cache and admission control.
+- **P4** compose-stack deployment under the zero-drift parity rule; pull by registry digest in place of save/load delivery.
+
+## Rule
+**Equivalence with an upstream product is claimed only with an acceptance receipt per capability**: the same user action, authority boundary and outcome through
+OUR managed entry point (for example: an OCI conformance run, a pull-by-digest through our registry, a sync run with counts). A vendored crate, a compiling workspace or a unit test supports
+only its own narrower claim, and the PR that lifts a capability says which receipt it has and which it lacks.
