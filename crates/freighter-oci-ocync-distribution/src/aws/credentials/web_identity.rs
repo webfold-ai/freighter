@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Credentials for a role assumed with a web identity token: the role
 //! `AWS_ROLE_ARN` names with the token in `AWS_WEB_IDENTITY_TOKEN_FILE`, as
 //! EKS IAM roles for service accounts set them, or one a profile names.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! The IAM Identity Center login token the AWS CLI caches in
 //! `~/.aws/sso/cache`, read and refreshed as `aws-config` 1.13.0 does.
 //!

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Shared Docker v2 token-exchange flow.
 //!
 //! Implements the challenge-response protocol used by Docker-compatible registries:

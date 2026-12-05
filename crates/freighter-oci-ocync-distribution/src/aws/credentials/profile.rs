@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! The profile source: the selected profile of the shared config and
 //! credentials files, resolved as `aws-config` 1.13.0 resolves it into the
 //! source of its first credentials and the roles assumed from them.

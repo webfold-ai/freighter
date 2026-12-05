@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! The AWS SDK's standard and adaptive retry behavior, ported from
 //! `aws-smithy-runtime` 1.16.1 and configured by the same settings:
 //! `AWS_MAX_ATTEMPTS`, `AWS_RETRY_MODE` and `AWS_NEW_RETRIES_2026`.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-registry at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Legacy cosign artifact tags.
 //!
 //! Before OCI 1.1 gave manifests a `subject` field, cosign attached signatures

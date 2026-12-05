@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Credentials from the EC2 instance metadata service, `IMDSv2` only, as the
 //! SDK loads them: a session token from `PUT /latest/api/token`, the role
 //! from the security credentials listing, then the role's credentials.

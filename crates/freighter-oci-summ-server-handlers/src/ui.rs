@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-server at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! The built-in web UI: four files, compiled into the binary.
 //!
 //! The UI is a headline feature rather than an extra, and the reason is the

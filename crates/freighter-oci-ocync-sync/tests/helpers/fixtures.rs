@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-sync at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Mapping, client and digest fixtures for the sync integration tests.
 
 #![allow(dead_code, unused_imports, unreachable_pub)]

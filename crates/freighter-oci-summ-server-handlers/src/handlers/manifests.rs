@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-server at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! end-3, end-7, end-9: `/v2/<name>/manifests/<tag-or-digest>`.
 //!
 //! Four decisions worth stating, because each has a plausible alternative that

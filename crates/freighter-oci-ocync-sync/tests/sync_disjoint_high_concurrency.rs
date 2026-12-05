@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-sync at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Ten mappings to one target registry at `max_concurrent_transfers=50` with
 //! mostly disjoint blob sets: every image syncs and the report's blob stats
 //! match the PUT and mount POST counts the target actually received, so a blob

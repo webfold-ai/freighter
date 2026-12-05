@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-core at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! A single instant, carried from the request that started an operation.
 //!
 //! The ops layer never reads a clock: a `WriteBatch` carrying an apply-time

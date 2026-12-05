@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-registry at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Parsing and validating a pushed manifest document.
 //!
 //! Manifest and descriptor types come from `oci-spec` rather than being

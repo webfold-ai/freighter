@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! The settings the AWS SDKs read from environment variables and the shared
 //! config file, resolved as `aws-config` 1.13.0 resolves them: an
 //! environment variable beats the selected profile, and a service-specific

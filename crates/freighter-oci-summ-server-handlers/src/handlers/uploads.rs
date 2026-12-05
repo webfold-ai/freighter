@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-server at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! end-4, end-5, end-6, end-11, end-13, end-14: the blob upload state machine.
 //!
 //! Four flows share this code, and all four are exercised by the conformance

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Tests of the external account, ported from upstream's
 //! `external_account.rs`, `sts_exchange.rs`, `file_sourced.rs` and
 //! `url_sourced.rs`.

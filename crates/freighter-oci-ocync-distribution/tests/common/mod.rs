@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Shared helpers for integration tests against a local registry (registry:2).
 
 #![allow(dead_code, reason = "each test binary uses only some of these helpers")]

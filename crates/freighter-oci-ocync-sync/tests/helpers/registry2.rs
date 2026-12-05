@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-sync at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Real `registry:2` containers for tests that need a real registry's wire
 //! behavior, such as HTTP/2 flow control, and a corpus to fill them with.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-server at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Request handlers, one module per endpoint group.
 //!
 //! Method dispatch happens here rather than in the router because the router

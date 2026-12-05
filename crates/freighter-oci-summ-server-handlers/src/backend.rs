@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-server at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! The real [`Registry`] implementation: `summ-registry` over `summ-meta`, with
 //! `summ-storage` holding the bytes.
 //!

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Credentials for an IAM Identity Center role: the portal's
 //! `GetRoleCredentials`, called with the cached login token, as
 //! `aws-config` 1.13.0 calls it.

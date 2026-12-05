@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-core at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Values stored against the keys in [`crate::keys`].
 //!
 //! Records hold only bounded, fan-out data. A manifest lists its own layers and

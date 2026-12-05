@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-registry at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Reading the variable-length tail off an encoded key.
 //!
 //! `summ_core::keys` builds keys and can take the tag off a `T` or `G` key, but

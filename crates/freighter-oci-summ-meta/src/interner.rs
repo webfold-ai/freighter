@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-meta at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Repo name <-> id interning.
 //!
 //! Names are interned to a `u32` so a long repo name is not repeated in every

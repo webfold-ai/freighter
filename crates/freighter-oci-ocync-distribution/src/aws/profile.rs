@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! The shared AWS config and credentials files: where they are, how they
 //! parse and how the two merge, as the AWS SDKs and CLI read them.
 //!

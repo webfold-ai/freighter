@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! SHA-256 wrapper backed by aws-lc-rs, the AWS-LC FIPS module in a FIPS build.
 
 /// SHA-256.

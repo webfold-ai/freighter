@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Credentials from the container endpoint, as the SDK loads them for ECS
 //! task roles and EKS Pod Identity: a GET to the URL the environment names,
 //! with the authorization token it names, answered with the JSON document

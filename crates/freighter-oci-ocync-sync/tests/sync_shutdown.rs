@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-sync at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Shutdown integration tests: shutdown stops new work, drains in-flight
 //! transfers within the drain deadline, abandons them past it, and an
 //! untriggered signal does not keep the engine alive.

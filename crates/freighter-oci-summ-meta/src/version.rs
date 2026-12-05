@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-meta at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! The schema version marker and the migration seam.
 //!
 //! A lost or unreadable metadata store is a dead registry: manifest bytes live

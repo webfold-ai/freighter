@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Calls to the AWS APIs ocync uses: ECR and ECR Public, signed, and for
 //! the credential chain STS, the IAM Identity Center portal and SSO OIDC.
 //!

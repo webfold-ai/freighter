@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! An external account (Workload Identity Federation): a subject token from
 //! a file, a URL or AWS, exchanged at Google's STS for an access token, then
 //! for a service account's token when the file names one to impersonate.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-registry at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Failures that carry enough structure for the HTTP layer to pick a spec code.
 //!
 //! The Distribution Spec closes its error set to fourteen codes, and the

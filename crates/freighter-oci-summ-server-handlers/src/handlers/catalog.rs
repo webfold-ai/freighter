@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-server at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! `GET /v2/_catalog` - not a spec endpoint.
 //!
 //! It was removed from the Distribution Spec before v1.0.0 (commit `b4e9833`,

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-meta at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 pub mod engine;
 pub mod interner;
 #[cfg(feature = "redb")]

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-registry at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Purge: reclaiming what the deletes leave behind.
 //!
 //! Every delete in this crate is a metadata operation. `DELETE` on a manifest

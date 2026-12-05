@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-distribution at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! One fetch in flight per key, its result handed to every caller that
 //! waited on it. Nothing outlives the fetch: once it lands its entry is
 //! gone, so a caller that asks afterwards finds the stored value or starts

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-registry at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! In-progress blob uploads - the `U <uuid>` key range.
 //!
 //! An upload session is metadata, not storage. The staged bytes belong to the

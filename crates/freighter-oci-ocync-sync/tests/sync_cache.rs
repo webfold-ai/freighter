@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from clowdhaus/ocync crates/ocync-sync at 37474712c70d1d1e8d21cc0b5359e528496ed068; see UPSTREAM.md
 //! Transfer state cache integration tests: progressive cache population, cross-repo mount,
 //! lazy invalidation, cache persistence round-trip, warm cache skip, and batch blob checker
 //! pre-population with fallback on error.

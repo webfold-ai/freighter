@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-registry at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Tag history - the read side of the `H` and `J` ranges.
 //!
 //! Nothing here writes. The events have been written on every tag mutation

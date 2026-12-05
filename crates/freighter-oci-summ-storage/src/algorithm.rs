@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-storage at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! Which hash an upload is being accumulated under.
 //!
 //! `summ_core::Digest` names an algorithm only once a hash *exists*. An upload

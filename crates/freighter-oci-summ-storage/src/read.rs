@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Lifted from summcr/summ summ-storage at 1b1604b943e951e278477294b783d72d5707eec7; see UPSTREAM.md
 //! The read path: an open blob, a byte range, and a chunked stream.
 //!
 //! R2 settled the shape of this and the answer was "do the simple thing well".
