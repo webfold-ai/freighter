@@ -21,6 +21,16 @@ cfg_if::cfg_if! {
         use freighter_auth::no_backend::NoAuthProvider as SelectedAuthProvider;
     }
 }
+cfg_if::cfg_if! {
+    if #[cfg(any(feature = "filesystem-auth-backend", feature = "cloudflare-auth-backend"))] {
+        const AUTH_ACCEPTS_ANY_HEADER: bool = false;
+    } else if #[cfg(feature = "yes-auth-backend")] {
+        // the `yes` backend accepts any Authorization header
+        const AUTH_ACCEPTS_ANY_HEADER: bool = true;
+    } else {
+        const AUTH_ACCEPTS_ANY_HEADER: bool = false;
+    }
+}
 use freighter_storage::s3_client::S3StorageProvider;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use std::fs::read_to_string;
@@ -60,14 +70,13 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let oci = service.oci.clone();
-    anyhow::ensure!(
-        !oci.enabled || cfg!(feature = "oci"),
-        "service.oci.enabled is true but this binary was built without the `oci` feature"
-    );
-    anyhow::ensure!(
-        !oci.enabled || service.auth_required,
-        "service.oci.enabled requires service.auth_required: the OCI surface is never served unauthenticated"
-    );
+    freighter_server::check_oci_startup(
+        &oci,
+        service.auth_required,
+        cfg!(feature = "oci"),
+        AUTH_ACCEPTS_ANY_HEADER,
+    )
+    .map_err(anyhow::Error::msg)?;
 
     PrometheusBuilder::new()
         .with_http_listener(service.metrics_address)

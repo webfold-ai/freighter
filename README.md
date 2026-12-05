@@ -133,9 +133,9 @@ See [NOTICE](NOTICE). Code taken into this repository keeps its own licence text
 | Component | Upstream | Licence | Where | Status |
 | --- | --- | --- | --- | --- |
 | Freighter (fork of cloudflare/freighter) | https://github.com/cloudflare/freighter | MIT OR Apache-2.0 (declared in the manifests) | whole tree | LICENSE-MIT / LICENSE-APACHE added |
-| summ | https://github.com/summcr/summ | Apache-2.0 ([LICENSE.summ](LICENSE.summ)) | `crates/freighter-oci-summ-*` | taken in (P0), not wired |
+| summ | https://github.com/summcr/summ | Apache-2.0 ([LICENSE.summ](LICENSE.summ)) | `crates/freighter-oci-summ-*` | taken in (P0); the `/v2` routes are mounted only behind the default-off `oci` flag (P1b) |
 | ocync | https://github.com/clowdhaus/ocync | Apache-2.0 ([LICENSE.ocync](LICENSE.ocync)) | `crates/freighter-oci-ocync-*` | taken in (P0), not wired |
-| Trow | https://github.com/Trow-Registry/trow | Apache-2.0 ([LICENSE.trow](LICENSE.trow)) | none yet | planned (P3) |
+| Trow | https://github.com/Trow-Registry/trow | Apache-2.0 ([LICENSE.trow](LICENSE.trow)) | none yet | planned (P4) |
 | RocksDB (via `librocksdb-sys`, optional `rocksdb` feature of `freighter-oci-summ-meta`) | https://github.com/facebook/rocksdb | Apache-2.0 OR GPL-2.0: Apache-2.0 chosen | not built by default | interim metadata engine |
 
 Licence checks: `deny.toml` is checked with `cargo deny check licenses`. It reads each crate's declared licence expression only; it does not see RocksDB's GPL-2.0 option, so

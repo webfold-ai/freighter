@@ -273,3 +273,57 @@ const fn default_true() -> bool {
 const fn default_crate_size_limit() -> usize {
     16 * 1024 * 1024
 }
+
+/// The checks `freighter` makes at startup when the OCI surface is configured. Returns the reason to refuse, or `Ok` (always `Ok` while the surface is off).
+///
+/// `auth_accepts_any_header` is true for a backend that accepts any `Authorization` header (the `yes` backend): `auth_required` must not be satisfiable by it.
+///
+/// # Errors
+/// A named reason when `service.oci.enabled` is true but the build, the authentication configuration or the data directory cannot support it.
+pub fn check_oci_startup(
+    oci: &OciConfig,
+    auth_required: bool,
+    oci_compiled_in: bool,
+    auth_accepts_any_header: bool,
+) -> Result<(), &'static str> {
+    if !oci.enabled {
+        return Ok(());
+    }
+    if !oci_compiled_in {
+        return Err("service.oci.enabled is true but this binary was built without the `oci` feature");
+    }
+    if !auth_required {
+        return Err("service.oci.enabled requires service.auth_required: the OCI surface is never served unauthenticated");
+    }
+    if auth_accepts_any_header {
+        return Err("service.oci.enabled is refused with the `yes` authentication backend: it accepts any Authorization header, so auth_required would protect nothing");
+    }
+    if oci.data_dir.is_none() {
+        return Err("service.oci.data_dir is required when service.oci.enabled is true");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod oci_startup_tests {
+    use super::*;
+
+    fn on() -> OciConfig {
+        OciConfig { enabled: true, data_dir: Some("/var/lib/x/oci".into()) }
+    }
+
+    #[test]
+    fn off_is_always_fine() {
+        assert_eq!(check_oci_startup(&OciConfig::default(), false, false, true), Ok(()));
+    }
+
+    #[test]
+    fn on_needs_the_feature_authentication_a_real_backend_and_a_directory() {
+        assert_eq!(check_oci_startup(&on(), true, true, false), Ok(()));
+        assert!(check_oci_startup(&on(), true, false, false).unwrap_err().contains("without the `oci` feature"));
+        assert!(check_oci_startup(&on(), false, true, false).unwrap_err().contains("auth_required"));
+        assert!(check_oci_startup(&on(), true, true, true).unwrap_err().contains("`yes` authentication backend"));
+        let no_dir = OciConfig { enabled: true, data_dir: None };
+        assert!(check_oci_startup(&no_dir, true, true, false).unwrap_err().contains("data_dir"));
+    }
+}

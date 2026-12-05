@@ -18,7 +18,7 @@ Phase P0 only: nothing here is wired into `freighter-server`. Equivalence with t
 | `freighter-oci-ocync-distribution` (lib `ocync_distribution`) | clowdhaus/ocync `crates/ocync-distribution` | `37474712c70d1d1e8d21cc0b5359e528496ed068` | Default feature is `non-fips` (upstream: `fips`, whose `aws-lc-fips-sys` needs a Go toolchain); `fips` stays selectable. Reason, recorded: the `fips` feature builds the AWS-LC FIPS module (Go toolchain and a validated-module build), which the build hosts and the nix package do not provide, and no FIPS requirement exists today; revisit if one appears. `rust-version` and `[lints] workspace = true` dropped (the workspace root differs). No source changes. Not taken in: the crate directory's `README.md` and `CLAUDE.md`. |
 | `freighter-oci-ocync-sync` (lib `ocync_sync`) | clowdhaus/ocync `crates/ocync-sync` | `37474712c70d1d1e8d21cc0b5359e528496ed068` | Depends on `ocync-distribution` with its default (non-fips) features instead of `default-features = false`; test helper `#[path]` fixed for the renamed directory. No source changes. Not taken in: the crate directory's `README.md` and `CLAUDE.md`. |
 
-Not taken in (P0): ocync's `ocync` binary crate, `bench/`, `xtask/`, `tools/`; summ's Dockerfiles, docs and scripts; Trow (phase P3, pinned for later at
+Not taken in (P0): ocync's `ocync` binary crate, `bench/`, `xtask/`, `tools/`; summ's Dockerfiles, docs and scripts; Trow (phase P4, pinned for later at
 `Trow-Registry/trow` `1647223f78c6efc371b7ff52e301f230482c92c1`, licence kept as `LICENSE.trow`).
 
 `LICENSE.trow` is byte-identical to Trow's `LICENSE`. Its appendix placeholders use braces (`{yyyy}`), which differs from the standard Apache text; `LICENSE.summ` and `LICENSE.ocync` are byte-identical to each other and use the standard brackets (`[yyyy]`).
@@ -26,7 +26,7 @@ Not taken in (P0): ocync's `ocync` binary crate, `bench/`, `xtask/`, `tools/`; s
 ## RocksDB (summ-meta engine)
 RocksDB is a C++ dependency (`librocksdb-sys`, static link). RocksDB itself is dual-licensed Apache-2.0 / GPL-2.0; **we choose Apache-2.0**.
 The feature is off by default so the workspace builds without it. It is a take-in interim: durable state belongs in iotaDB (rule R25), so the
-native replacement is a `MetaEngine` implementation on iotaDB tables (phase P1/P2 follow-up); the `MetaEngine` trait is the seam that makes the swap possible.
+native replacement is a `MetaEngine` implementation on iotaDB tables (phase P2); the `MetaEngine` trait is the seam that makes the swap possible.
 
 ## P1b changes to lifted code
 `freighter-oci-summ-server-handlers`: one function added to `src/app.rs`, `v2_routes(state)` (only the `/v2` routes, with no fallback, UI, discovery API or authentication layer, for embedding in the Freighter router). `router` and everything else are unchanged.

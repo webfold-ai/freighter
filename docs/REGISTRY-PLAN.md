@@ -34,9 +34,10 @@ Remaining difference, stated precisely: this repository has **no OCI surface** u
 ## Phases (one PR each; independent review before the next phase starts)
 - **P0** licence hygiene + take-in of the summ and ocync crates (this change): the crates compile in the workspace, their own tests run, nothing is wired, behaviour is unchanged.
 - **P1** OCI API in `freighter-server` over `StorageProvider` + `MetaEngine`; run the OCI distribution-spec conformance suite and record the count; deploy next to the cargo registry; push/pull an image **by digest** through it.
-- **P2** `freighter sync` on `ocync-sync`: mirror digest-pinned base images, with counts.
-- **P3** Trow proxy cache and admission control.
-- **P4** compose-stack deployment under the zero-drift parity rule; pull by registry digest in place of save/load delivery.
+- **P2** the storage seam: blobs on the iotaDB S3 face instead of host-local disk, once item 204 (the face's request-body limit, multipart memory and `Complete` cost) is fixed. The seam is decided in P2, after 204: summ's own `BlobStore` is already a seam, and implementing it over the S3 face may be cheaper than stretching `StorageProvider`, which has no ranged or streaming read. The metadata engine (RocksDB, host-local today) moves to an iotaDB-table `MetaEngine` in P2 or the phase after it; production promotion of the OCI surface waits for both.
+- **P3** `freighter sync` on `ocync-sync`: mirror digest-pinned base images, with counts.
+- **P4** Trow proxy cache and admission control.
+- **P5** compose-stack deployment under the zero-drift parity rule; pull by registry digest in place of save/load delivery.
 
 ## Follow-ups (not part of a phase)
 - Configure the remaining `cargo deny` checks (advisories, bans, sources) in `deny.toml`; today only `[licenses]` is set up.
@@ -57,3 +58,14 @@ the proof and receipt scripts. Not done and not claimed: the conformance suite (
    host showed that the face rejects a request body over 8 MiB, holds multipart parts in RAM, and did not finish completing a 256 MiB multipart upload in 12 minutes (RSS 1.37 GB, about 6x write amplification): a 1 GiB layer
    cannot be stored there today. That is an iotaDB finding (item 204), not worked around here. The trait also lacks ranged and streaming reads, which summ's blob store has; the trait work belongs with the S3-face fix.
 Promotion of the OCI surface to production stays owner-gated and blocked while blobs and metadata are host-local, unless the owner accepts that explicitly.
+
+### OCI authorization: what it does and does not do (restated after review)
+The OCI surface is **not multi-tenant** and must not be described as such until read isolation exists. With the filesystem authentication backend:
+- Pull, tag list, catalog and the source of a cross-repository mount need only **any valid credential**. There is no per-repository read isolation: repositories cannot be private.
+- Push and delete are per repository (the owner), but every registered user can push to a NEW repository name: the first push registers the pusher as its owner.
+- An anonymous mount (`?mount=<digest>` without `from`, or with an invalid `from`) lets a push credential for any repository pull any blob whose digest it knows into its own repository.
+- The `read-only credential` test (`a_read_only_credential_can_pull_but_not_push_or_delete`) uses a test backend whose pull rule differs from the real backends; it demonstrates the verb mapping (push and delete are separate from pull), not read isolation.
+- `service.oci.enabled` is refused at startup with the `yes` authentication backend (it accepts any `Authorization` header, so `auth_required` would protect nothing).
+
+Known, untested gaps (recorded, not fixed here): the Cloudflare backend extracts its credential through `token_from_headers` for Cargo, but the OCI layer parses `Authorization` itself (Basic password, Bearer, bare token), so the
+Cloudflare path is untested for OCI; and the `/v2` routes run with `DefaultBodyLimit::disable()`, so manifest `PUT` size handling is untested (a bounded manifest limit is a P1c item).

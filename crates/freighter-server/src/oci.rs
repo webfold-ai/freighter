@@ -4,9 +4,12 @@
 //! a binary built without the feature that is configured with `enabled: true` refuses to start (see `freighter`'s `main.rs`).
 //!
 //! What is mounted: the `/v2` routes of the lifted summ handlers (`summ_server::app::v2_routes`) and nothing else: no discovery API, no
-//! web UI, no purge or sweeper tasks (see UPSTREAM.md). Every request is authenticated and authorized here, with the same
-//! [`AuthProvider`] the Cargo API uses, through the resource-based `authorize` method (repository = resource, HTTP method = verb);
-//! the lifted handlers run with their own authentication disabled behind this layer.
+//! web UI, no purge or sweeper tasks (see UPSTREAM.md). Every request needs a credential, checked here with the same
+//! [`AuthProvider`] the Cargo API uses, through the resource-based `authorize` method (repository = resource, HTTP method = verb); the lifted handlers run
+//! with their own authentication disabled behind this layer. WHAT THAT MEANS depends on the backend: with the filesystem backend a pull, list, catalog or
+//! mount source needs only ANY valid credential, so there is NO per-repository read isolation (repositories cannot be private), every registered user can push
+//! to NEW repository names (the first push registers the owner), and a mount without a valid `from` lets a push credential for any repository pull any blob
+//! whose digest it knows into its own. Push and delete are per repository (owner). This surface is not multi-tenant.
 //!
 //! Storage is summ's own `BlobStore` on a directory of the host's disk and the metadata engine is RocksDB in a sibling directory:
 //! both are CT-local and are recorded interim exceptions to "durable state is iotaDB" (docs/REGISTRY-PLAN.md).
@@ -112,17 +115,23 @@ fn credential(request: &Request) -> Result<Option<String>, ()> {
     let Some(value) = request.headers().get(header::AUTHORIZATION) else {
         return Ok(None);
     };
-    let value = value.to_str().map_err(|_| ())?.trim();
-    if let Some(b64) = value.strip_prefix("Basic ").or_else(|| value.strip_prefix("basic ")) {
-        let decoded = STANDARD.decode(b64.trim()).map_err(|_| ())?;
+    parse_credential(value.to_str().map_err(|_| ())?).map(Some)
+}
+
+/// Parse an `Authorization` value. The scheme is matched case-insensitively (RFC 7235): `Basic` (the password is the credential), `Bearer`, or no scheme (a bare token).
+fn parse_credential(value: &str) -> Result<String, ()> {
+    let value = value.trim();
+    let (scheme, rest) = value.split_once(' ').map_or(("", value), |(s, r)| (s, r.trim()));
+    if scheme.eq_ignore_ascii_case("basic") {
+        let decoded = STANDARD.decode(rest).map_err(|_| ())?;
         let text = String::from_utf8(decoded).map_err(|_| ())?;
         let (_user, password) = text.split_once(':').ok_or(())?;
-        return Ok(Some(password.to_owned()));
+        return Ok(password.to_owned());
     }
-    if let Some(token) = value.strip_prefix("Bearer ").or_else(|| value.strip_prefix("bearer ")) {
-        return Ok(Some(token.trim().to_owned()));
+    if scheme.eq_ignore_ascii_case("bearer") {
+        return Ok(rest.to_owned());
     }
-    Ok(Some(value.to_owned()))
+    Ok(value.to_owned())
 }
 
 fn oci_error(status: StatusCode, code: &str, message: &str, challenge: bool) -> Response {
@@ -196,6 +205,20 @@ mod tests {
         assert_eq!(classify(&Method::GET, "/v2/"), (Target::Catalog, Verb::List));
         assert_eq!(classify(&Method::GET, "/v2/_catalog"), (Target::Catalog, Verb::List));
         assert_eq!(classify(&Method::GET, "/v2/not/an/endpoint"), (Target::Catalog, Verb::List));
+    }
+
+    #[test]
+    fn the_authorization_scheme_is_case_insensitive() {
+        let basic = STANDARD.encode("ci:secret-token");
+        for scheme in ["Basic", "basic", "BASIC", "bAsIc"] {
+            assert_eq!(parse_credential(&format!("{scheme} {basic}")), Ok("secret-token".to_owned()), "{scheme}");
+        }
+        for scheme in ["Bearer", "bearer", "BEARER"] {
+            assert_eq!(parse_credential(&format!("{scheme} secret-token")), Ok("secret-token".to_owned()), "{scheme}");
+        }
+        assert_eq!(parse_credential("fr1_bare-token"), Ok("fr1_bare-token".to_owned()));
+        assert_eq!(parse_credential("Basic !!!"), Err(()));
+        assert_eq!(parse_credential(&format!("Basic {}", STANDARD.encode("no-colon"))), Err(()));
     }
 
     #[test]
