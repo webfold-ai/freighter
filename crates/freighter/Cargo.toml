@@ -31,6 +31,8 @@ tracing-subscriber = { workspace = true, features = ["std", "smallvec", "fmt", "
 cfg-if = "1.0.4"
 
 [features]
+# The OCI Distribution surface (default OFF; also needs `service.oci.enabled: true`).
+oci = ["freighter-server/oci"]
 postgresql-index-backend = ["dep:freighter-pg-index"]
 filesystem-index-backend = ["dep:freighter-fs-index"]
 

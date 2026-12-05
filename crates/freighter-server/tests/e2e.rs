@@ -89,6 +89,7 @@ fn server(
         allow_registration: true,
         auth_required: config.auth_required,
         crate_size_limit: 1024 * 1024,
+        oci: freighter_server::OciConfig::default(),
     };
 
     let router = freighter_server::router(

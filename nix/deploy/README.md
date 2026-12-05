@@ -80,3 +80,12 @@ Store paths and binary hashes identify what each result belongs to.
 - The default `git+file` flake reference of `build.sh` was not exercised (the checkout was built through a tarball flake reference).
 - `copy-closure.sh` produces a plain directory tree under `/nix/store` (store modes 0444/0555, nothing registered or verified), not a read-only Nix store.
 - Freighter's own unit tests ran only inside Crane's check phase; no CI covers this directory.
+
+## OCI receipts and secret sampling (P1b)
+- `oci-staging-check.sh`: with `service.oci.enabled=true` and local-disk storage, checks authentication (401 with the Basic challenge, a wrong credential refused), a small image pushed and pulled by tag and by digest
+  (digests equal), `tags/list`, `_catalog`, a large layer (default 1024 MiB, refused with under 6 GiB free) pushed in one request, pulled by digest and by range with peak RSS of the server, restart durability, then removes its data
+  and restores the module configuration. Every result line starts with `[oci=on storage=fs]`. Same guards as `proof-staging.sh`.
+- `proof-staging.sh` now keeps secrets out of command lines and process environments: HTTP requests read a 0600 header file and cargo's token is stored by `cargo login` (token on stdin); the registry is defined in the client's own cargo config.
+  `lib.sh` accepts `FREIGHTER_SERVICE_EXTRA_STAGING` / `FREIGHTER_SERVICE_EXTRA_PRODUCTION` (extra lines under `service:`, used to switch the OCI surface on for a run).
+- `leak-sample.sh <out> <secret-file>...`: samples every process's command line and environment and, at the end, the journal for the VALUE of each secret and writes counts only (`samples=N hits=H journal_hits=J ...`).
+  Run it around a bring-up and give it a decoy first: a decoy value on a command line must be counted, or the sampler proves nothing. Limit: an environment that a process makes unreadable even to root is not sampled (the count of unreadable ones is reported).

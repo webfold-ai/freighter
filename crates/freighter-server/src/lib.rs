@@ -29,6 +29,19 @@ pub mod api;
 
 pub mod downloads;
 
+#[cfg(feature = "oci")]
+pub mod oci;
+
+/// The OCI Distribution surface. **Default OFF**: nothing is mounted unless `enabled: true` and the binary has the `oci` feature.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct OciConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Directory for the OCI metadata (RocksDB), staged uploads and blobs: local disk, an interim exception to "durable state is iotaDB".
+    #[serde(default)]
+    pub data_dir: Option<std::path::PathBuf>,
+}
+
 #[derive(Clone, Deserialize)]
 pub struct ServiceConfig {
     pub address: SocketAddr,
@@ -47,6 +60,10 @@ pub struct ServiceConfig {
     /// This includes both the metadata and the crate tarball.
     #[serde(default = "default_crate_size_limit")]
     pub crate_size_limit: usize,
+
+    /// See [`OciConfig`].
+    #[serde(default)]
+    pub oci: OciConfig,
 }
 
 impl ServiceConfig {
@@ -91,6 +108,20 @@ pub fn router(
     storage_client: Box<dyn StorageProvider + Send + Sync + 'static>,
     auth_client: Box<dyn AuthProvider + Send + Sync + 'static>,
 ) -> Router {
+    router_with(config, index_client, storage_client, auth_client, |_| Router::new())
+}
+
+/// [`router`] plus extra routes built from the shared service state (the OCI surface uses it; the Cargo-only server passes none).
+pub fn router_with<F>(
+    config: ServiceConfig,
+    index_client: Box<dyn IndexProvider + Send + Sync + 'static>,
+    storage_client: Box<dyn StorageProvider + Send + Sync + 'static>,
+    auth_client: Box<dyn AuthProvider + Send + Sync + 'static>,
+    extra: F,
+) -> Router
+where
+    F: FnOnce(Arc<ServiceState>) -> Router,
+{
     let crate_size_limit = config.crate_size_limit;
     let state = Arc::new(ServiceState::new(
         config,
@@ -98,6 +129,8 @@ pub fn router(
         storage_client,
         auth_client,
     ));
+
+    let extra_routes = extra(state.clone());
 
     Router::new()
         .nest("/downloads", downloads::downloads_router())
@@ -111,6 +144,7 @@ pub fn router(
         .route("/healthcheck", get(healthcheck))
         .route("/", get(root_page))
         .with_state(state)
+        .merge(extra_routes)
         .fallback(handle_global_fallback)
         .layer(CatchPanicLayer::custom(|_| {
             counter!("freighter_panics_total").increment(1);

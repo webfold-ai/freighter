@@ -214,6 +214,7 @@ impl Default for ServiceStateBuilder {
                 allow_registration: true,
                 auth_required: false,
                 crate_size_limit: 1024 * 1024,
+                oci: freighter_server::OciConfig::default(),
             },
             index: Default::default(),
             storage: Default::default(),

@@ -353,6 +353,23 @@ pub fn router(state: AppState) -> Router {
     router.layer(TraceLayer::new_for_http()).with_state(state)
 }
 
+/// Only the `/v2` Distribution routes, for embedding in another axum application (Freighter).
+///
+/// No fallback, no UI, no discovery API and no authentication layer: the embedder authenticates and authorizes before these routes run.
+/// Added to the lifted code (UPSTREAM.md); `router` above is unchanged.
+pub fn v2_routes(state: AppState) -> Router {
+    Router::new()
+        .route("/v2", any(dispatch))
+        .route("/v2/", any(dispatch))
+        .route("/v2/{*rest}", any(dispatch))
+        .layer(DefaultBodyLimit::disable())
+        .layer(SetResponseHeaderLayer::if_not_present(
+            API_VERSION_HEADER,
+            HeaderValue::from_static("registry/2.0"),
+        ))
+        .with_state(state)
+}
+
 /// Reject a request that has no credential for what it is about to do.
 ///
 /// Note what is *not* here: nothing reads the body, and nothing routes. A

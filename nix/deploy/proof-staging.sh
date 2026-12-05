@@ -71,33 +71,37 @@ fi
 # ---- cargo client in its own home ----
 export CARGO_HOME=$CLIENT/cargo
 mkdir -p "$CARGO_HOME" "$CLIENT/pub/src" "$CLIENT/consumer/src"
-printf '[registry]\nglobal-credential-providers = ["cargo:token"]\n' > "$CARGO_HOME/config.toml"
-export CARGO_REGISTRIES_FREIGHTER_STAGING_INDEX=sparse+http://127.0.0.1:$PORT_S/index/
-T=$(cat "$TOK_S"); PT=$(cat "$TOK_P")
+# The registry is defined in the client's own config (not by an environment variable): cargo then keeps the login token under the same name it looks it up by.
+printf '[registry]\nglobal-credential-providers = ["cargo:token"]\n\n[registries.freighter-staging]\nindex = "sparse+http://127.0.0.1:%s/index/"\n' "$PORT_S" > "$CARGO_HOME/config.toml"
+# Secrets never appear in a command line or a process environment: HTTP requests read a 0600 header file (`-H @file`), cargo reads its token from
+# the file written by `cargo login` (token on stdin), and all of it is removed at the end.
+HS=$CLIENT/.hdr-staging; HP=$CLIENT/.hdr-production
+printf 'Authorization: %s\n' "$(cat "$TOK_S")" > "$HS"; printf 'Authorization: %s\n' "$(cat "$TOK_P")" > "$HP"; chmod 600 "$HS" "$HP"
+login() { cat "$1" | cargo login --registry freighter-staging >/dev/null 2>&1; }
 printf '[package]\nname = "synthetic-fixture-crate"\nversion = "%s"\nedition = "2021"\ndescription = "SYNTHETIC fixture crate for the staging proof"\nlicense = "MIT"\npublish = ["freighter-staging"]\n' "$VER" > "$CLIENT/pub/Cargo.toml"
 printf 'pub fn answer() -> u32 { 42 }\n' > "$CLIENT/pub/src/lib.rs"
-dl() { code -H "Authorization: $T" "http://127.0.0.1:$PORT_S/downloads/synthetic-fixture-crate/$VER"; }
-dlsize() { curl -s -o /dev/null -w '%{http_code} %{size_download}B' -H "Authorization: $T" "http://127.0.0.1:$PORT_S/downloads/synthetic-fixture-crate/$VER" || true; }
+dl() { code -H @$HS "http://127.0.0.1:$PORT_S/downloads/synthetic-fixture-crate/$VER"; }
+dlsize() { curl -s -o /dev/null -w '%{http_code} %{size_download}B' -H @$HS "http://127.0.0.1:$PORT_S/downloads/synthetic-fixture-crate/$VER" || true; }
 
 cd "$CLIENT/pub"
-out=$(CARGO_REGISTRIES_FREIGHTER_STAGING_TOKEN="$T" cargo publish --registry freighter-staging --allow-dirty --no-verify 2>&1 || true)
+out=$(login "$TOK_S"; cargo publish --registry freighter-staging --allow-dirty --no-verify 2>&1 || true)
 echo "$out" | grep -q "Published synthetic-fixture-crate v$VER" && ok "publish $VER with the staging token" || bad "publish $VER: $(echo "$out" | tail -n 2 | cut -c1-120)"
 sed -i "s/^version = .*/version = \"${VER%.*}.$(( ${VER##*.} + 1 ))\"/" Cargo.toml
-out=$(CARGO_REGISTRIES_FREIGHTER_STAGING_TOKEN="$PT" cargo publish --registry freighter-staging --allow-dirty --no-verify 2>&1 || true)
+out=$(login "$TOK_P"; cargo publish --registry freighter-staging --allow-dirty --no-verify 2>&1 || true)
 echo "$out" | grep -q "got 401" && ! echo "$out" | grep -q Published && ok "publish with the production-environment token refused (401)" || bad "cross-environment publish was not refused"
 
 cd "$CLIENT/consumer"
 printf '[package]\nname = "consumer"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nsynthetic-fixture-crate = { version = "=%s", registry = "freighter-staging" }\n' "$VER" > Cargo.toml
 printf 'fn main(){ println!("{}", synthetic_fixture_crate::answer()); }\n' > src/main.rs
 rm -rf Cargo.lock "$CARGO_HOME/registry"
-out=$(CARGO_REGISTRIES_FREIGHTER_STAGING_TOKEN="$T" cargo fetch 2>&1 || true)
+out=$(login "$TOK_S"; cargo fetch 2>&1 || true)
 echo "$out" | grep -q "Downloaded synthetic-fixture-crate v$VER" && ok "cargo fetch resolved and downloaded $VER" || bad "cargo fetch: $(echo "$out" | tail -n 2 | cut -c1-120)"
 [ "$(dl)" = 200 ] && ok "direct download: $(dlsize)" || bad "direct download"
 
 # ---- cross-environment denial ----
-[ "$(code -H "Authorization: $T" http://127.0.0.1:$PORT_P/index/config.json)" = 401 ] && ok "staging token on the production-configuration index: 401" || bad "staging token accepted by production"
-[ "$(code -H "Authorization: $PT" http://127.0.0.1:$PORT_S/index/config.json)" = 401 ] && ok "production token on the staging index: 401" || bad "production token accepted by staging (index)"
-[ "$(code -H "Authorization: $PT" http://127.0.0.1:$PORT_S/downloads/synthetic-fixture-crate/$VER)" = 401 ] && ok "production token on a staging download: 401" || bad "production token accepted by staging (download)"
+[ "$(code -H @$HS http://127.0.0.1:$PORT_P/index/config.json)" = 401 ] && ok "staging token on the production-configuration index: 401" || bad "staging token accepted by production"
+[ "$(code -H @$HP http://127.0.0.1:$PORT_S/index/config.json)" = 401 ] && ok "production token on the staging index: 401" || bad "production token accepted by staging (index)"
+[ "$(code -H @$HP http://127.0.0.1:$PORT_S/downloads/synthetic-fixture-crate/$VER)" = 401 ] && ok "production token on a staging download: 401" || bad "production token accepted by staging (download)"
 [ "$(code http://127.0.0.1:$PORT_S/downloads/synthetic-fixture-crate/$VER)" = 401 ] && ok "no token: 401" || bad "no-token download not refused"
 
 # ---- restart durability ----
@@ -115,6 +119,7 @@ dropin "$UNIT" "$PLAIN_BIN"; systemctl daemon-reload; systemctl restart "$UNIT";
 dropin "$UNIT" "$PROOF_BIN"; systemctl daemon-reload; systemctl restart "$UNIT"; sleep 4; up "$UNIT"; rb "$UNIT" "forward again"
 [ "$(dl)" = 200 ] && ok "download after rolling forward: $(dlsize)" || bad "download after rolling forward"
 
+rm -f "$HS" "$HP" "$CARGO_HOME/credentials.toml"
 # ---- restore the module configuration (placeholder Cloudflare Access values) and drop the proof drop-ins ----
 systemctl stop "$PROD_UNIT"
 rm -rf "/etc/systemd/system/$UNIT.service.d" "/etc/systemd/system/$PROD_UNIT.service.d"

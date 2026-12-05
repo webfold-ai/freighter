@@ -46,3 +46,14 @@ Remaining difference, stated precisely: this repository has **no OCI surface** u
 **Equivalence with an upstream product is claimed only with an acceptance receipt per capability**: the same user action, authority boundary and outcome through
 OUR managed entry point (for example: an OCI conformance run, a pull-by-digest through our registry, a sync run with counts). A vendored crate, a compiling workspace or a unit test supports
 only its own narrower claim, and the PR that lifts a capability says which receipt it has and which it lacks.
+
+## P1b status (this change)
+Done in P1b: the resource-based authorization method, the `/v2` routes mounted behind `oci` (cargo feature, default off) and `service.oci.enabled` (default false), RocksDB as the metadata engine,
+the proof and receipt scripts. Not done and not claimed: the conformance suite (P1c), the discovery API and UI, pull counters, purge and the sweeper, any production deployment.
+
+**Recorded interim exceptions (both to "durable state = iotaDB"), with the production consequence:**
+1. Metadata is a RocksDB directory on the host's disk (`service.oci.data_dir`).
+2. Blobs and staged uploads are summ's filesystem blob store in the same directory, NOT the `StorageProvider` trait. The design called for `StorageProvider` over the iotaDB S3 face; a measurement on the staging
+   host showed that the face rejects a request body over 8 MiB, holds multipart parts in RAM, and did not finish completing a 256 MiB multipart upload in 12 minutes (RSS 1.37 GB, about 6x write amplification): a 1 GiB layer
+   cannot be stored there today. That is an iotaDB finding (item 204), not worked around here. The trait also lacks ranged and streaming reads, which summ's blob store has; the trait work belongs with the S3-face fix.
+Promotion of the OCI surface to production stays owner-gated and blocked while blobs and metadata are host-local, unless the owner accepts that explicitly.

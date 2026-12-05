@@ -57,6 +57,12 @@ Y
 render_proof_cfg() {
   (
     umask 077
+    # optional extra lines under `service:` (for example the OCI surface), per environment: FREIGHTER_SERVICE_EXTRA_STAGING / _PRODUCTION
+    case $7 in
+      staging) EXTRA=${FREIGHTER_SERVICE_EXTRA_STAGING:-} ;;
+      production) EXTRA=${FREIGHTER_SERVICE_EXTRA_PRODUCTION:-} ;;
+      *) EXTRA= ;;
+    esac
     {
       cat <<Y
 # SELF-MINTED AUTH PROOF config (filesystem-auth-backend), not the Cloudflare Access production config
@@ -67,6 +73,7 @@ service:
   api_endpoint: "http://127.0.0.1:$2"
   auth_required: true
   allow_registration: $8
+$EXTRA
 index_path: $4/index
 auth_path: $4/auth
 Y

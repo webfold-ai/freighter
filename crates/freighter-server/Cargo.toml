@@ -11,6 +11,10 @@ publish.workspace = true
 repository.workspace = true
 
 [features]
+# The OCI Distribution surface. Default OFF at compile time and, separately, at run time (`service.oci.enabled`).
+oci = ["dep:summ-server", "dep:summ-registry", "dep:base64", "summ-server/rocksdb"]
+# Test-only: also compiles the pure-Rust redb engine so the integration tests need no C++ build.
+oci-test-engine = ["oci", "summ-server/redb"]
 test_e2e = [
     "dep:deadpool-postgres",
     "dep:freighter-pg-index",
@@ -36,6 +40,9 @@ rand = { workspace = true, optional = true }
 anyhow = { workspace = true }
 axum = { workspace = true, features = ["json", "query", "form", "matched-path"] }
 axum-extra = { workspace = true }
+summ-server = { package = "freighter-oci-summ-server-handlers", path = "../freighter-oci-summ-server-handlers", optional = true }
+summ-registry = { package = "freighter-oci-summ-registry", path = "../freighter-oci-summ-registry", optional = true }
+base64 = { workspace = true, optional = true }
 deadpool-postgres = { workspace = true, optional = true }
 metrics = { workspace = true }
 semver = { workspace = true }

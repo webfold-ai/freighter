@@ -27,3 +27,7 @@ Not taken in (P0): ocync's `ocync` binary crate, `bench/`, `xtask/`, `tools/`; s
 RocksDB is a C++ dependency (`librocksdb-sys`, static link). RocksDB itself is dual-licensed Apache-2.0 / GPL-2.0; **we choose Apache-2.0**.
 The feature is off by default so the workspace builds without it. It is a take-in interim: durable state belongs in iotaDB (rule R25), so the
 native replacement is a `MetaEngine` implementation on iotaDB tables (phase P1/P2 follow-up); the `MetaEngine` trait is the seam that makes the swap possible.
+
+## P1b changes to lifted code
+`freighter-oci-summ-server-handlers`: one function added to `src/app.rs`, `v2_routes(state)` (only the `/v2` routes, with no fallback, UI, discovery API or authentication layer, for embedding in the Freighter router). `router` and everything else are unchanged.
+`backend.rs` is used as lifted (`Backend::open(dir, Engine::Rocks, ...)`), so blobs are summ's filesystem `BlobStore` and metadata is RocksDB. Not mounted: the discovery API, UI, pull counters, purge and the sweeper.

@@ -59,6 +59,16 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
+    let oci = service.oci.clone();
+    anyhow::ensure!(
+        !oci.enabled || cfg!(feature = "oci"),
+        "service.oci.enabled is true but this binary was built without the `oci` feature"
+    );
+    anyhow::ensure!(
+        !oci.enabled || service.auth_required,
+        "service.oci.enabled requires service.auth_required: the OCI surface is never served unauthenticated"
+    );
+
     PrometheusBuilder::new()
         .with_http_listener(service.metrics_address)
         .set_buckets(&[
@@ -90,15 +100,34 @@ async fn main() -> anyhow::Result<()> {
     let auth_client =
         SelectedAuthProvider::new(auth_config).context("Failed to initialize auth client")?;
 
-    let router = freighter_server::router(
+    #[cfg(feature = "oci")]
+    let oci_registry = if oci.enabled {
+        let dir = oci
+            .data_dir
+            .as_deref()
+            .context("service.oci.data_dir is required when service.oci.enabled is true")?;
+        Some(freighter_server::oci::open_registry(dir).map_err(anyhow::Error::msg)?)
+    } else {
+        None
+    };
+    let router = freighter_server::router_with(
         service,
         Box::new(index_client),
         Box::new(storage_client),
         Box::new(auth_client),
+        |state| {
+            #[cfg(feature = "oci")]
+            if let Some(registry) = oci_registry {
+                return freighter_server::oci::from_parts(registry, state);
+            }
+            let _ = state;
+            axum::Router::new()
+        },
     );
 
     tracing::info!(
         ?addr,
+        oci_enabled = oci.enabled,
         "Starting freighter instance with {} index and {} auth",
         std::any::type_name::<SelectedIndexProvider>(),
         std::any::type_name::<SelectedAuthProvider>()
