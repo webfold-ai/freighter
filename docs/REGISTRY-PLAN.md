@@ -29,7 +29,7 @@ the rule for claiming equivalence. Source of the inventory: the upstream READMEs
 | Sync/mirror between registries | no | no | yes (blob dedup, cross-repo mount, streaming, AIMD concurrency, transfer-state cache, tag/platform filters, reports, watch mode, FIPS option) | no |
 | Single binary, no external DB | yes | yes (in-cluster) | yes | pg index optional; fs index exists |
 
-Remaining difference, stated precisely: no deployment has an OCI surface today. The `/v2` routes exist in the code since P1b but are off unless the `oci` feature is compiled in and `service.oci.enabled` is true; the conformance run (P1c) has not been done, and the other OCI rows above (discovery API, UI, pull stats, purge, proxy, admission control, sync) are absent.
+Remaining difference, stated precisely: no deployment has an OCI surface today. The `/v2` routes exist in the code since P1b but are off unless the `oci` feature is compiled in and `service.oci.enabled` is true; the conformance run (P1c, below) is a measurement record, and the other OCI rows above (discovery API, UI, pull stats, purge, proxy, admission control, sync) are absent.
 
 ## Phases (one PR each; independent review before the next phase starts)
 - **P0** licence hygiene + take-in of the summ and ocync crates (this change): the crates compile in the workspace, their own tests run, nothing is wired, behaviour is unchanged.
@@ -50,7 +50,7 @@ only its own narrower claim, and the PR that lifts a capability says which recei
 
 ## P1b status (this change)
 Done in P1b: the resource-based authorization method, the `/v2` routes mounted behind `oci` (cargo feature, default off) and `service.oci.enabled` (default false), RocksDB as the metadata engine,
-the proof and receipt scripts. Not done and not claimed: the conformance suite (P1c), the discovery API and UI, pull counters, purge and the sweeper, any production deployment.
+the proof and receipt scripts. Not done and not claimed: the discovery API and UI, pull counters, purge and the sweeper, any production deployment.
 
 **Recorded interim exceptions (both to "durable state = iotaDB"), with the production consequence:**
 1. Metadata is a RocksDB directory on the host's disk (`service.oci.data_dir`).
@@ -71,14 +71,40 @@ Known, untested gaps (recorded, not fixed here): the Cloudflare backend extracts
 Cloudflare path is untested for OCI; and the `/v2` routes run with `DefaultBodyLimit::disable()`, so manifest `PUT` size handling is untested (a bounded manifest limit is a P1c item).
 
 ## P1c status (measured, 2026-12-06; flag `service.oci.enabled`, storage = host-local disk)
-Conformance, OCI distribution-spec runner v1.1.1 (runner binary sha256 `9cb1c04d17bd78fb3b20cb7f67bc3830567e28a7a560cf46f0d415dbe5e663d4`, image id `sha256:609201aab090...`), four categories on, same host, same profile, same credential style (Basic):
+This section is a MEASUREMENT RECORD: what was run, what it returned, and what each number can and cannot show. Freighter is `oci=on storage=fs` on every line below; authentication is self-minted (not the Cloudflare Access path). Evidence (junit and run logs of every run, driver transcripts) is attached to Orca item 202; the drivers are in `docs/p1c-evidence/`.
 
-| Registry | Specs run | Passed | Failed | Skipped |
-| --- | --- | --- | --- | --- |
-| Freighter (merged main 4935cc4c, `oci=on storage=fs`) | 74 of 79 | 74 | 0 | 5 |
-| unmodified upstream summ 1b1604b9 (private mode, defaults otherwise) | 74 of 79 | 74 | 0 | 5 |
-| negative control, wrong credential: Freighter / summ | 75 of 79 | 1 / 1 | 74 / 74 | 4 / 4 |
+### Conformance, OCI distribution-spec runner v1.1.1
+Runner binary sha256 `9cb1c04d17bd78fb3b20cb7f67bc3830567e28a7a560cf46f0d415dbe5e663d4` (image id `sha256:609201aab090...`), four categories on, same host, same profile, Basic credentials. The runner has 79 specs; the junit file lists 80 test cases because it also counts its own "html custom reporter" entry.
 
-The five skips are the same in both and follow from the profile (runner v1.1.1 source): `Get tag name from environment` (needs `OCI_TAG_NAME`), `Populate registry with test tags (no push)` (needs `OCI_TAG_LIST`), the two automatic-cross-mount specs (need `OCI_AUTOMATIC_CROSSMOUNT`, left unset on purpose), and `Cross-mounting of nonexistent blob should yield session id` (runs only if the preceding mount answered 202; both registries answered 201). summ's README claims "1032 checks pass at the suite's `dev` profile, with nothing skipped": that figure is NOT reproduced here, and cannot be compared with this run: the v1.1.1 runner has 79 specs. Whether the `dev` profile (a newer suite) gives 1032 on summ, and what it gives on Freighter, was not run.
+| Registry | `OCI_AUTOMATIC_CROSSMOUNT` | Specs run | Passed | Failed | Skipped |
+| --- | --- | --- | --- | --- | --- |
+| Freighter (merged main 4935cc4c, `oci=on storage=fs`) | unset (run 3) | 74 of 79 | 74 | 0 | 5 |
+| unmodified upstream summ 1b1604b9 (private mode, defaults otherwise) | unset (run 3) | 74 of 79 | 74 | 0 | 5 |
+| Freighter `oci=on storage=fs` | **1** (run 4) | 75 of 79 | 75 | 0 | 4 |
+| unmodified upstream summ 1b1604b9 | **1** (run 4) | 75 of 79 | 75 | 0 | 4 |
+| negative control, wrong credential: Freighter / summ (run 3) | unset | 75 of 79 | 1 / 1 | 74 / 74 | 4 / 4 |
 
-Large layer (1024 MiB random bytes, identical file for both, one request, same host, run 3): push 8.5 s (120.5 MiB/s) on Freighter against 5.0 s (203.6 MiB/s) on summ; pull by digest 0.68 s against 0.67 s (page cache); ranged read equal on both; peak server RSS 32 MiB against 29 MiB; data directory 1170 MB on both. Run 1 of the same sequence: push 107.0 vs 204.1 MiB/s, RSS 35 vs 29 MiB. Freighter's push is about 1.7-1.9x slower than the baseline in both runs; the cause was not investigated (candidates, untested: per-chunk cost of the extra layers in the Freighter router: trace, metrics, panic catch, authorization).
+**How much the 74 passes can tell.** The wrong-credential control shows that the suite does fail when access is refused, but also that part of it cannot tell a working registry from one that denies everything. With a wrong password both registries pass exactly ONE real spec, "Registry should accept a manifest upload with no layers", which only warns (and passes) when the answer is not 201. The other 74 fail or panic: in the failed assertions the first status seen is 401 in 50 (Freighter) / 58 (summ) and **405 in 8 (Freighter only)**; 8 further specs panic on the empty response that follows. The 405 comes from the runner's setup, not from a hole in `/v2`: when the upload POST is refused there is no `Location`, and the runner then sends a PUT to the base URL. A probe with a wrong credential answers `PUT /` with 405 on Freighter and 401 on summ (both refuse; nothing is stored), while `PUT` and `POST` on `/v2/.../blobs/uploads/` and `GET /v2/` answer 401 on both. Separately, the reviewer's deny-all-401 stub (a server that answers 401 to everything) scored 21 passed / 54 failed / 4 skipped on this suite, so about 21 of the 74 passes are deny-tolerant (nonexistent blob and manifest 404 checks, the 400-body check, setup and teardown deletes, DELETE then GET) and **only about 53 of the 74 passes are discriminating** (the stub count is the reviewer's measurement, not repeated here).
+
+**The five skips of run 3** are the same in both and follow from the profile (runner v1.1.1 source): `Get tag name from environment` (needs `OCI_TAG_NAME`), `Populate registry with test tags (no push)` (needs `OCI_TAG_LIST`), the two automatic-cross-mount specs (need `OCI_AUTOMATIC_CROSSMOUNT`), and `Cross-mounting of nonexistent blob should yield session id` (runs only if the preceding explicit mount answered 202; both registries answered 201). Run 4 sets `OCI_AUTOMATIC_CROSSMOUNT=1`: the spec "Cross-mounting without from, and automatic content discovery enabled should return a 201" then runs and **passes on both**. This is the behaviour our recorded authorization gap makes unusual (an anonymous mount, with no `from=` source, is honoured and answers 201): it is what the `=1` spec requires, so the suite counts it as conformant, and unmodified summ behaves the same. The gap itself (a credential with push rights can mount, and so read, any blob whose digest it knows) is unchanged and still recorded above; the suite passing does not close it. `OCI_AUTOMATIC_CROSSMOUNT=0` was NOT run. What it would do, read from the runner source: it runs the spec "... automatic content discovery disabled should return a 202", which sends the identical request and demands 202; since both registries answered that request with 201 in run 4, `=0` is expected to FAIL that one spec on each, by design of the setting (it asserts that automatic mounting is off), not by a defect.
+
+**`OCI_DELETE_MANIFEST_BEFORE_BLOBS=1` is set explicitly but is the runner's own default** (`conformance/setup.go` v1.1.1: `deleteManifestBeforeBlobs = true` before the environment is read; the runner README's prose says the opposite, the code is what runs). It changes only the TEARDOWN order (manifests deleted before blobs), so it is not a deviation from the default and needs no separate run; it is printed so the profile is complete. Whether either registry would also pass with `=0` (blobs first) was not run.
+
+**summ's own claim, reported not explained away:** summ's README claims "1032 checks pass at the suite's `dev` profile, with nothing skipped". That figure is NOT reproduced here and cannot be compared with this run: the v1.1.1 runner has 79 specs. The `dev` profile (a newer suite) was not run on summ or on Freighter. "Same profile" means the same conformance profile, not the same feature set: summ ran with its UI, discovery API, pull counters and purge on (its defaults); Freighter mounts none of those.
+
+### Large layer, 1024 MiB: INDICATIVE only
+One request per run, one host, three runs, cause of any difference unknown; no number below is a benchmark result. Each run used one random file for both registries (byte-identical within the run). `oci-bench.sh` now asserts 201 / 200 with an equal digest / 206; runs 1 and 3 pre-date the assertions but printed `http=201`, equal digests and equal ranges.
+
+| Run | Order | Registry | Push | Pull by digest | Peak RSS |
+| --- | --- | --- | --- | --- | --- |
+| 3 | first | Freighter `oci=on storage=fs` | 8.5 s, 120.5 MiB/s | 0.68 s | 32 MiB |
+| 3 | second | unmodified summ | 5.0 s, 203.6 MiB/s | 0.67 s | 29 MiB |
+| 1 | first | Freighter | 9.6 s, 107.0 MiB/s | 0.78 s | 35 MiB |
+| 1 | second | unmodified summ | 5.0 s, 204.1 MiB/s | 0.70 s | 29 MiB |
+| 4 | **first** | unmodified summ | 8.7 s, 117.5 MiB/s | 1.45 s | 26 MiB |
+| 4 | second | Freighter | **4.9 s, 208.7 MiB/s** | 0.67 s | 32 MiB |
+
+The gap seen in runs 3 and 1 (Freighter 1.7-1.9x slower) did **not** survive reversing the order: in run 4 the registry that ran FIRST took 8.7 s and the one that ran second 4.9 s, and the second one was Freighter. In all three runs the first push took 8.5-9.6 s and the second about 5 s, so the difference tracks run order, not the registry. Confounders, recorded: (1) **run order**: the first registry also meets a freshly written 1 GiB `layer.bin` still being written back from the page cache, and a colder disk; writeback is the likely cause but was not isolated (for example by writing and syncing `layer.bin` before either run); (2) the **secret sampler** (it samples every process's command line and environment) ran during the timed sections of runs 1 and 3 and did NOT run during the timed section of run 4 (it covered each bring-up only); (3) a `sync` was issued before each push only in run 4; (4) summ ran with its extra defaults (UI, discovery API, pull counters, purge) against Freighter's bare `/v2` surface, which if anything burdens summ, so it does not explain the first-run result. What this supports: no evidence that Freighter's push is slower than summ's on this host. What it does not support: any claim that it is as fast or faster (three runs, order-confounded). The earlier note "cause not investigated" is moot, because there is no gap left to investigate.
+
+### Secret sampling, and the runs that do not count
+`leak-sample.sh` (command lines and environments of every process, plus the journal) over run 3: samples=643 hits=0 journal_hits=0, patterns = the self-minted tokens, the S3 key files and the peppers (6); positive control (a decoy on a command line AND one in an environment): samples=17 hits=68. Run 4: the same control gave hits=68, and every bring-up was sampled (hits=0 in the four windows of 39, 68, 22 and 49 samples); the timed sections of the large-layer part were not sampled. The throw-away conformance credentials are not among the patterns (the runner reads `OCI_PASSWORD` from its environment). Run 1 and run 2 of the first sequence do not count for the conformance and sampler numbers: run 1's sampler control was invalid (a `bash -c` with one command execs it and loses its argv, so the control counted 0) and run 2 was a harness error (reused cargo versions and conformance username); run 3 is authoritative for them.
