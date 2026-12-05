@@ -69,3 +69,16 @@ The OCI surface is **not multi-tenant** and must not be described as such until 
 
 Known, untested gaps (recorded, not fixed here): the Cloudflare backend extracts its credential through `token_from_headers` for Cargo, but the OCI layer parses `Authorization` itself (Basic password, Bearer, bare token), so the
 Cloudflare path is untested for OCI; and the `/v2` routes run with `DefaultBodyLimit::disable()`, so manifest `PUT` size handling is untested (a bounded manifest limit is a P1c item).
+
+## P1c status (measured, 2026-12-06; flag `service.oci.enabled`, storage = host-local disk)
+Conformance, OCI distribution-spec runner v1.1.1 (runner binary sha256 `9cb1c04d17bd78fb3b20cb7f67bc3830567e28a7a560cf46f0d415dbe5e663d4`, image id `sha256:609201aab090...`), four categories on, same host, same profile, same credential style (Basic):
+
+| Registry | Specs run | Passed | Failed | Skipped |
+| --- | --- | --- | --- | --- |
+| Freighter (merged main 4935cc4c, `oci=on storage=fs`) | 74 of 79 | 74 | 0 | 5 |
+| unmodified upstream summ 1b1604b9 (private mode, defaults otherwise) | 74 of 79 | 74 | 0 | 5 |
+| negative control, wrong credential: Freighter / summ | 75 of 79 | 1 / 1 | 74 / 74 | 4 / 4 |
+
+The five skips are the same in both and follow from the profile (runner v1.1.1 source): `Get tag name from environment` (needs `OCI_TAG_NAME`), `Populate registry with test tags (no push)` (needs `OCI_TAG_LIST`), the two automatic-cross-mount specs (need `OCI_AUTOMATIC_CROSSMOUNT`, left unset on purpose), and `Cross-mounting of nonexistent blob should yield session id` (runs only if the preceding mount answered 202; both registries answered 201). summ's README claims "1032 checks pass at the suite's `dev` profile, with nothing skipped": that figure is NOT reproduced here, and cannot be compared with this run: the v1.1.1 runner has 79 specs. Whether the `dev` profile (a newer suite) gives 1032 on summ, and what it gives on Freighter, was not run.
+
+Large layer (1024 MiB random bytes, identical file for both, one request, same host, run 3): push 8.5 s (120.5 MiB/s) on Freighter against 5.0 s (203.6 MiB/s) on summ; pull by digest 0.68 s against 0.67 s (page cache); ranged read equal on both; peak server RSS 32 MiB against 29 MiB; data directory 1170 MB on both. Run 1 of the same sequence: push 107.0 vs 204.1 MiB/s, RSS 35 vs 29 MiB. Freighter's push is about 1.7-1.9x slower than the baseline in both runs; the cause was not investigated (candidates, untested: per-chunk cost of the extra layers in the Freighter router: trace, metrics, panic catch, authorization).
