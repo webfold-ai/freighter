@@ -108,3 +108,22 @@ The gap seen in runs 3 and 1 (Freighter 1.7-1.9x slower) did **not** survive rev
 
 ### Secret sampling, and the runs that do not count
 `leak-sample.sh` (command lines and environments of every process, plus the journal) over run 3: samples=643 hits=0 journal_hits=0, patterns = the self-minted tokens, the S3 key files and the peppers (6); positive control (a decoy on a command line AND one in an environment): samples=17 hits=68. Run 4: the same control gave hits=68, and every bring-up was sampled (hits=0 in the four windows of 39, 68, 22 and 49 samples); the timed sections of the large-layer part were not sampled. The throw-away conformance credentials are not among the patterns (the runner reads `OCI_PASSWORD` from its environment). Run 1 and run 2 of the first sequence do not count for the conformance and sampler numbers: run 1's sampler control was invalid (a `bash -c` with one command execs it and loses its argv, so the control counted 0) and run 2 was a harness error (reused cargo versions and conformance username); run 3 is authoritative for them.
+
+## P2 status (the `BlobBackend` seam, measured 2026-12-06; feature `oci`, destination Freighter `oci=on storage=fs`, self-minted auth)
+`summ_storage::BlobStore` (the host-local, content-addressed blob store) is now one implementation of a trait, `summ_storage::BlobBackend`, and the registry layer (`summ-server-handlers`' `Backend`) holds an `Arc<dyn BlobBackend>`. `BlobStore` is unchanged (`FsBlobBackend` is another name for it; the trait impl only forwards to its inherent methods) and `Backend::open` still builds it, so every existing caller and the whole fs-on behaviour are as they were. `Backend::open_with_blobs` takes the backend from the caller: that is the seam the iotaDB-native blob backend will plug into. Nothing about the OCI-off path changes (the change is in crates that are compiled only with the cargo feature `oci`).
+
+What the seam does NOT yet abstract: `Blob` and `Upload` are still the filesystem types (an open descriptor; a local staging file with a running hash), so a backend whose reads come from elsewhere needs `Blob` to hold a byte source instead of a file. That change belongs with the backend that needs it, where it can be tested against a real one. Uploads stay local staging by design (an OCI chunked upload is a sequence of PATCH requests with a running digest); only `commit_upload` moves the finished bytes to their home. HEAD on a blob is answered from the registry's metadata and never touches the backend (measured by the seam test).
+
+| Receipt (every line `oci=on storage=fs`) | base (merged main ef5d80d) | P2 |
+| --- | --- | --- |
+| tests: `summ-storage` / `summ-server-handlers` (redb) / `freighter-server` (oci-test-engine) | 36 / 206 / 23 passed, 0 failed | 38 / 206 / 24 passed, 0 failed (+2 trait tests, +1 seam test through the real router) |
+| OCI check (19 checks: push and pull by tag and digest, 1 GiB layer, restart durability) | passed | passed |
+| conformance v1.1.1, P1c profile, 4 runs in the order warm-up(base) base p2 p2 base | 74 / 0 / 5 (twice) | 74 / 0 / 5 (twice) |
+| 1 GiB layer, push, same bytes, same order (MiB/s) | 206.4 and 203.1 | 203.2 and 209.2 |
+| 1 GiB layer, pull by digest, page cache (s) | 0.66 and 1.19 | 1.49 and 0.73 |
+| peak server RSS (MiB) | 34 and 35 | 33 and 34 |
+| OFF is byte-identical (flag off) | 51-request matrix **identical** to base (status, byte count, body hash), with a positive control; the item-182 proof passes 15/15 for the P2 binary | |
+| secret sampling, whole staging run | samples=545 hits=0 journal_hits=0 | (positive control samples=17 hits=68) |
+
+The throughput numbers are INDICATIVE (one request per run, one host). The warm-up run, discarded, took 117.8 MiB/s: the first push of a sequence is slower whichever binary runs it (P1c), which is why the order is warm-up then base p2 p2 base. Pull times vary 0.66 to 1.49 s between runs of the same binary (page cache). No difference between base and P2 is claimed or seen beyond that noise. The binary without the `oci` feature was not rebuilt for P2: `cargo tree -i freighter-oci-summ-storage` on that feature set reports that the crate is not in its graph, so the change cannot reach it.
+Mutation run (5 mutants of the seam; a mutant that does not apply fails the run): all 5 RED: `stat` not forwarded, `delete_blob` not forwarded, `commit_upload` ignoring the expected digest, the trait's default `contains` always true, and `open_with_blobs` ignoring the backend it was given (the seam test then sees no backend call).

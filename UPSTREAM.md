@@ -31,3 +31,7 @@ native replacement is a `MetaEngine` implementation on iotaDB tables (phase P2);
 ## P1b changes to lifted code
 `freighter-oci-summ-server-handlers`: one function added to `src/app.rs`, `v2_routes(state)` (only the `/v2` routes, with no fallback, UI, discovery API or authentication layer, for embedding in the Freighter router). `router` and everything else are unchanged.
 `backend.rs` is used as lifted (`Backend::open(dir, Engine::Rocks, ...)`), so blobs are summ's filesystem `BlobStore` and metadata is RocksDB. Not mounted: the discovery API, UI, pull counters, purge and the sweeper.
+
+## Delta of P2 (the `BlobBackend` seam)
+- `freighter-oci-summ-storage`: new file `src/backend.rs` (the trait `BlobBackend`, `FsBlobBackend = BlobStore`, and a forwarding `impl BlobBackend for BlobStore`), `async-trait` as a dependency, tests in `tests/backend_trait.rs`. `BlobStore` and every lifted file are unchanged.
+- `freighter-oci-summ-server-handlers`: `Backend` holds `Arc<dyn BlobBackend>` instead of `BlobStore`; `Backend::open` builds the filesystem store as before, and the new `Backend::open_with_blobs` takes the backend from the caller.

@@ -58,6 +58,8 @@ tokio = { workspace = true }
 
 [dev-dependencies]
 freighter-api-types = { workspace = true, features = ["client"] }
+summ-storage = { package = "freighter-oci-summ-storage", path = "../freighter-oci-summ-storage" }
+summ-core = { package = "freighter-oci-summ-core", path = "../freighter-oci-summ-core" }
 async-trait = { workspace = true }
 hyper = { workspace = true }
 tower = { workspace = true }
