@@ -341,6 +341,132 @@ mod tests {
         assert_eq!(client.aimd.window_limit(RegistryAction::ManifestRead), 1);
     }
 
+    /// A referrers answer is read under the manifest cap, as a manifest is
+    /// (Freighter addition: the reviewer of #13 found no row feeding the
+    /// referrers path). Exactly the cap is read; one byte over is refused by
+    /// its declared length with a named error. Breaks if the referrers read
+    /// goes uncapped.
+    #[tokio::test]
+    async fn a_referrers_answer_over_the_cap_is_refused_and_one_at_the_cap_is_read() {
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let cap = crate::json::MAX_MANIFEST;
+        let index = br#"{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}"#;
+        // A valid index followed by whitespace to exactly `total` bytes.
+        let padded = |total: usize| {
+            let mut body = index.to_vec();
+            body.resize(total, b' ');
+            body
+        };
+        let repo = RepositoryName::new("repo").unwrap();
+        let digest = Digest::from_sha256(Sha256::digest(b"subject"));
+
+        for (total, expect_ok) in [(cap, true), (cap + 1, false)] {
+            let server = MockServer::start().await;
+            Mock::given(method("GET"))
+                .and(path_regex("^/v2/repo/referrers/"))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_raw(padded(total), MediaType::OciIndex.as_str()),
+                )
+                .expect(1)
+                .mount(&server)
+                .await;
+            let client =
+                crate::client::RegistryClientBuilder::new(url::Url::parse(&server.uri()).unwrap())
+                    .build()
+                    .unwrap();
+            let got = client.referrers(&repo, &digest, None).await;
+            if expect_ok {
+                assert!(
+                    matches!(got, Ok(Some(_))),
+                    "an answer of exactly the cap is read: {got:?}"
+                );
+            } else {
+                match got {
+                    Err(Error::AnswerTooLarge { max, .. }) => assert_eq!(max, cap),
+                    other => panic!("one byte over the cap must be AnswerTooLarge, got {other:?}"),
+                }
+            }
+        }
+    }
+
+    /// A referrers answer with no Content-Length and an endless body (512 MiB
+    /// offered) is refused as it streams: the read stops at the cap, so the
+    /// server cannot get more than the cap and the socket buffers out, and
+    /// the process peak RSS is printed beside it. Breaks if the referrers
+    /// read goes uncapped.
+    #[tokio::test]
+    async fn an_endless_referrers_answer_with_no_length_is_refused_and_bounded() {
+        use std::io::{Read as _, Write as _};
+
+        let cap = crate::json::MAX_MANIFEST;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                if stream.read(&mut byte).unwrap_or(0) == 0 {
+                    return 0usize;
+                }
+                request.push(byte[0]);
+            }
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.oci.image.index.v1+json\r\nTransfer-Encoding: chunked\r\n\r\n";
+            if stream.write_all(head.as_bytes()).is_err() {
+                return 0;
+            }
+            let chunk = vec![b' '; 65_536];
+            let mut sent = 0usize;
+            for _ in 0..8192 {
+                let framed = stream
+                    .write_all(b"10000\r\n")
+                    .and_then(|()| stream.write_all(&chunk))
+                    .and_then(|()| stream.write_all(b"\r\n"));
+                if framed.is_err() {
+                    break;
+                }
+                sent += chunk.len();
+            }
+            sent
+        });
+        let client = crate::client::RegistryClientBuilder::new(
+            url::Url::parse(&format!("http://127.0.0.1:{port}")).unwrap(),
+        )
+        .build()
+        .unwrap();
+        let repo = RepositoryName::new("repo").unwrap();
+        let digest = Digest::from_sha256(Sha256::digest(b"subject"));
+
+        let _ = std::fs::write("/proc/self/clear_refs", "5");
+        let got = client.referrers(&repo, &digest, None).await;
+        match got {
+            Err(Error::AnswerTooLarge { max, .. }) => assert_eq!(max, cap),
+            other => panic!("an endless answer must be AnswerTooLarge, got {other:?}"),
+        }
+        drop(client);
+        // Joined off the runtime thread: the client's connection task must run to close the socket, which unblocks the writer.
+        let sent = tokio::task::spawn_blocking(move || server.join().unwrap())
+            .await
+            .unwrap();
+        let peak = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .find_map(|l| l.strip_prefix("VmHWM:").map(|v| v.trim().to_owned()))
+            })
+            .unwrap_or_default();
+        println!(
+            "[referrers, endless no-length answer] server wrote {sent} bytes of 512 MiB offered (cap {cap}); process peak RSS {peak}"
+        );
+        assert!(
+            sent < cap + 32 * 1024 * 1024,
+            "the server wrote {sent} bytes: the read did not stop at the cap"
+        );
+    }
+
     #[test]
     fn accept_header_contains_all_manifest_types() {
         let accept = manifest_accept_header();
