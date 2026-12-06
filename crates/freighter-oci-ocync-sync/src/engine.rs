@@ -900,9 +900,8 @@ impl SyncEngine {
         cache.borrow_mut().start_run();
 
         // Synchronous writes are fine: current_thread runtime, file is tiny.
-        let mut timing_file = std::env::var("OCYNC_TIMING_FILE")
-            .ok()
-            .and_then(|path| std::fs::File::create(&path).ok());
+        // Freighter: the upstream OCYNC_TIMING_FILE environment hook (a file write at a path taken from the environment) is removed.
+        let mut timing_file: Option<std::fs::File> = None;
         write_timing(&mut timing_file, TimingPhase::DiscoveryStart, &run_start);
 
         let mut discovery_futures = FuturesUnordered::new();

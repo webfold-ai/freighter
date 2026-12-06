@@ -31,3 +31,8 @@ native replacement is a `MetaEngine` implementation on iotaDB tables (phase P2);
 ## P1b changes to lifted code
 `freighter-oci-summ-server-handlers`: one function added to `src/app.rs`, `v2_routes(state)` (only the `/v2` routes, with no fallback, UI, discovery API or authentication layer, for embedding in the Freighter router). `router` and everything else are unchanged.
 `backend.rs` is used as lifted (`Backend::open(dir, Engine::Rocks, ...)`), so blobs are summ's filesystem `BlobStore` and metadata is RocksDB. Not mounted: the discovery API, UI, pull counters, purge and the sweeper.
+
+## Delta of P3 (`freighter sync`) to the lifted ocync crates
+- `freighter-oci-ocync-distribution`: new file `src/wire.rs` and four call sites (`blob_exists`, `blob_pull`, `blob_mount`, `UploadSlot::push_stream`, `manifest_head`, `manifest_pull`, `manifest_push`, `referrers`): a digest or a manifest reference that goes into a request path must be `sha256:<64 lowercase hex>` or a tag, checked in the public method, so a value from a registry response (a descriptor, a tag list) is refused before any request. New `pub fn http_client()` (token-exchange HTTP client with connect and total timeouts and the crypto provider installed); the client itself still sets no timeout on blob and manifest requests, the run-level time limit of `freighter sync` bounds a run.
+- `freighter-oci-ocync-sync`: the `OCYNC_TIMING_FILE` environment hook in `SyncEngine::run` (a file created at a path taken from the environment) is removed; nothing in the sync path reads an environment variable.
+- Not taken in: the `ocync` binary crate stays out. `crates/freighter-oci-sync` is Freighter's own code (config, credential files, shape checks, the pin check) over the engine.

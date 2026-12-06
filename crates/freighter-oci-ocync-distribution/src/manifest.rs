@@ -57,6 +57,7 @@ impl RegistryClient {
         repository: &RepositoryName,
         reference: &str,
     ) -> Result<Option<Digest>, Error> {
+        crate::wire::reference(reference)?;
         let path = manifest_path(reference);
         match self
             .head(
@@ -98,6 +99,7 @@ impl RegistryClient {
         repository: &RepositoryName,
         reference: &str,
     ) -> Result<ManifestPull, Error> {
+        crate::wire::reference(reference)?;
         let path = manifest_path(reference);
         let accept = manifest_accept_header();
         let resp = self
@@ -149,6 +151,7 @@ impl RegistryClient {
         media_type: &MediaType,
         raw_bytes: &[u8],
     ) -> Result<Digest, Error> {
+        crate::wire::reference(reference)?;
         let hash = Sha256::digest(raw_bytes);
         let digest = Digest::from_sha256(hash);
 
@@ -193,6 +196,7 @@ impl RegistryClient {
         digest: &Digest,
         artifact_type: Option<&str>,
     ) -> Result<Option<ImageIndex>, Error> {
+        crate::wire::digest(digest)?;
         let path = referrers_path(digest);
         let accept = MediaType::OciIndex.as_str();
 

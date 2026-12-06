@@ -16,6 +16,7 @@ members = [
     "crates/freighter-oci-summ-server-handlers",
     "crates/freighter-oci-ocync-distribution",
     "crates/freighter-oci-ocync-sync",
+    "crates/freighter-oci-sync",
 ]
 default-members = ["crates/freighter"]
 
@@ -34,6 +35,7 @@ categories = []
 freighter-api-types = { path = "crates/freighter-api-types", version = "2.0.1" }
 freighter-client = { path = "crates/freighter-client", version = "2.0.1" }
 freighter-auth = { path = "crates/freighter-auth", version = "2.0.1" }
+freighter-oci-sync = { path = "crates/freighter-oci-sync" }
 freighter-pg-index = { path = "crates/freighter-pg-index", version = "2.0.1" }
 freighter-fs-index = { path = "crates/freighter-fs-index", version = "2.0.1" }
 freighter-server = { path = "crates/freighter-server", version = "2.0.1" }

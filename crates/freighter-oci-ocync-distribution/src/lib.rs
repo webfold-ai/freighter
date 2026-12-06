@@ -49,6 +49,8 @@ pub mod sha256;
 pub mod spec;
 /// Tag listing with pagination.
 pub mod tags;
+
+mod wire;
 #[cfg(test)]
 mod test_logs;
 
@@ -122,6 +124,17 @@ pub fn tls_fips() -> TlsFips {
 pub fn test_http_client() -> reqwest::Client {
     install_crypto_provider();
     reqwest::Client::new()
+}
+
+/// A [`reqwest::Client`] for token exchanges, with the crypto provider installed and bounded connect and total time, so a
+/// registry that never answers cannot hold a sync open. (Freighter addition; the blob and manifest client sets its own.)
+pub fn http_client() -> reqwest::Client {
+    install_crypto_provider();
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .expect("a reqwest client with a timeout builds")
 }
 
 /// A loopback address nothing listens on.

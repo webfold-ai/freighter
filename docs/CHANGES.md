@@ -47,3 +47,7 @@ The OCI surface is **not multi-tenant** and must not be described as such until 
 
 Known, untested gaps (recorded, not fixed here): the Cloudflare backend extracts its credential through `token_from_headers` for Cargo, but the OCI layer parses `Authorization` itself (Basic password, Bearer, bare token), so the
 Cloudflare path is untested for OCI; and the `/v2` routes run with `DefaultBodyLimit::disable()`, so manifest `PUT` size handling is untested (a bounded manifest limit is a P1c item).
+
+## `freighter sync` (P3; only with the cargo feature `oci`)
+With the `oci` feature compiled in, the binary gains one subcommand, `freighter sync --config <file>` (and `--check`, which validates the config and its credential files and makes no request). Without the feature the command line is exactly the one it was: `--config` stays required and there is no subcommand. The server path (`freighter --config ...`) is not touched by the feature, and nothing in it changes with it ON or OFF.
+`sync` is a client of a Freighter OCI registry (`service.oci.enabled: true` there). It reads credentials only from owner-only files or standard input, never from argv or the environment, and it makes requests only to the registries named in its config (and the token realm a source names, which the lifted client binds to the registry's domain). Exit codes: 0 clean, 1 some image failed or a pinned digest did not verify at the destination, 2 every image failed, 3 the config was refused before any request.

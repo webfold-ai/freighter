@@ -45,8 +45,17 @@ async fn main() -> anyhow::Result<()> {
 
     let args = cli::FreighterArgs::parse();
 
+    #[cfg(feature = "oci")]
+    if let Some(cli::Command::Sync(sync_args)) = &args.command {
+        return sync_command(sync_args).await;
+    }
+    #[cfg(feature = "oci")]
+    let config_path = args.config.clone().context("--config is required")?;
+    #[cfg(not(feature = "oci"))]
+    let config_path = args.config.clone();
+
     let config: config::Config<SelectedIndexProvider, SelectedAuthProvider> = serde_yaml::from_str(
-        &read_to_string(args.config)
+        &read_to_string(config_path)
             .context("Failed to read config file from disk, is it present?")?,
     )
     .context("Failed to deserialize config file, please make sure its in the right format")?;
@@ -171,4 +180,38 @@ async fn shutdown_signal() {
     terminate.await;
 
     tracing::info!("SIGTERM received, beginning graceful shutdown");
+}
+
+/// `freighter sync`: mirror images into a Freighter OCI registry. Exits with 0 (clean), 1 (some failed or a pin did not
+/// verify) or 2 (all failed); a refused config exits 3 before any network request.
+#[cfg(feature = "oci")]
+async fn sync_command(args: &cli::SyncArgs) -> anyhow::Result<()> {
+    use freighter_oci_sync as sync;
+
+    let text = read_to_string(&args.config).context("Failed to read the sync config file")?;
+    let validated = match sync::parse_config(&text).and_then(sync::validate) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("freighter sync: refused: {e}");
+            std::process::exit(3);
+        }
+    };
+    if args.check {
+        println!("freighter sync: config ok (no network request was made)");
+        return Ok(());
+    }
+    let shutdown = sync::ShutdownSignal::new();
+    let result = tokio::select! {
+        result = sync::run(validated, &shutdown) => result,
+        () = async {
+            shutdown_signal().await;
+            shutdown.trigger();
+            std::future::pending::<()>().await;
+        } => unreachable!("the signal branch never completes"),
+    };
+    let result = result.map_err(anyhow::Error::new)?;
+    for line in sync::summary_lines(&result) {
+        println!("{line}");
+    }
+    std::process::exit(result.exit_code());
 }

@@ -91,6 +91,7 @@ impl UploadSlot<'_> {
     where
         E: Into<Error> + Send,
     {
+        crate::wire::digest(expected_digest)?;
         let client = self.client;
         let known_size = self.known_size;
         let stream = stream.map(|r| r.map_err(Into::into));
@@ -160,6 +161,7 @@ impl RegistryClient {
         repository: &RepositoryName,
         digest: &Digest,
     ) -> Result<bool, Error> {
+        crate::wire::digest(digest)?;
         let path = blob_path(digest);
         match self
             .head(repository, &path, None, RegistryAction::BlobHead)
@@ -181,6 +183,7 @@ impl RegistryClient {
         repository: &RepositoryName,
         digest: &Digest,
     ) -> Result<impl Stream<Item = Result<Bytes, reqwest::Error>> + 'static, Error> {
+        crate::wire::digest(digest)?;
         let permit = self.acquire_blob_download_permit().await;
         let path = blob_path(digest);
         let resp = self
@@ -204,6 +207,7 @@ impl RegistryClient {
             Scope::pull_push(repository.as_str()),
             Scope::pull(from_repo.as_str()),
         ];
+        crate::wire::digest(digest)?;
         let digest_str = digest.to_string();
         let from = from_repo.to_string();
 

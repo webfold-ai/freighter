@@ -58,6 +58,9 @@ tokio = { workspace = true }
 
 [dev-dependencies]
 freighter-api-types = { workspace = true, features = ["client"] }
+freighter-oci-sync = { workspace = true }
+axum = { workspace = true, features = ["tokio", "http1"] }
+tokio = { workspace = true, features = ["net", "time"] }
 async-trait = { workspace = true }
 hyper = { workspace = true }
 tower = { workspace = true }
