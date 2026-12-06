@@ -482,6 +482,9 @@ pub enum OpsError {
     /// A policy refused the request (admission control, or a write to a read-only cache namespace). `reason` names the rule and is sent to
     /// the client as the message of a `403 DENIED`.
     Denied { reason: String },
+    /// An upstream registry (the proxy cache's) refused, failed, stalled or sent more or less than it should have. `reason` is one of the registry's
+    /// own fixed texts (never the upstream's words, an address or a credential), sent to the client as the message of a `502`.
+    Upstream { reason: String },
     Internal(String),
 }
 

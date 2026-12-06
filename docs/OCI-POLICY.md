@@ -48,3 +48,26 @@ upstreams:
 - The cache lives in its own store under `<data_dir>/proxy-cache` (manifests are stored before the blobs they name, so reference validation is off there and only there) and is not listed in the catalog. A HEAD of a blob is answered from the descriptors of the cached manifest, so it can report a size for a blob whose bytes are fetched on the first GET.
 - Concurrent first requests for one object make one upstream fetch.
 - Nothing evicts: the cache grows; removing a repository is not possible through the registry (it is read-only), so a size limit and eviction are a later phase.
+
+## Limits on what an upstream may send (`limits:` in the proxy file)
+
+A fetch on a cache MISS is bounded in size, silence and time, so a hostile or broken upstream cannot fill the cache's disk or hold a request open. Every key is optional:
+
+```yaml
+upstreams:
+  - prefix: proxy/hub
+    url: https://registry-1.docker.io
+limits:
+  max_blob_bytes: 17179869184   # default 16 GiB: nothing past it is read or stored
+  idle_timeout_secs: 60         # default: the longest the upstream may be silent (before it answers, and between two chunks)
+  blob_deadline_secs: 3600      # default: the longest one blob fetch may take in all, however steadily the bytes arrive
+```
+
+- **Size.** When a cached manifest names the blob, the fetch must carry exactly the descriptor's bytes (a shorter or longer body is refused); a descriptor above `max_blob_bytes` is refused before the
+  upstream is asked. Whatever the descriptor says, the fetch is cut at `max_blob_bytes`; with no descriptor (a digest no cached manifest names) only that cap applies.
+- **Silence and time.** The upstream must answer, and send each next chunk, within `idle_timeout_secs`, and the whole fetch must end within `blob_deadline_secs`. A manifest pull has the deadline too.
+  `idle_timeout_secs` may not exceed `blob_deadline_secs`; zero is refused.
+- **On any failure** nothing is stored (the partial file is removed) and the client receives no bytes of the failed fetch: it is answered only after the whole blob is stored and verified. The answer is a
+  `502` whose message is one of these texts (never the upstream's words, its address or a credential; those go to the server log): "the blob is larger than limits.max_blob_bytes", "the upstream blob does not
+  carry the size its descriptor declares", "the upstream stalled for longer than limits.idle_timeout_secs", "the upstream blob did not arrive within limits.blob_deadline_secs", "the upstream did not answer in
+  time", "the upstream blob does not hash to the digest requested", "the upstream refused or failed the blob request". The same URL asked again is a fresh fetch.

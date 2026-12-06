@@ -1,0 +1,16 @@
+df box: 42639 MB free
+baseline (unmutated) must be GREEN:
+  green: cargo +1.99.0 test -p freighter-oci-proxy --lib -j2
+  green: cargo +1.99.0 test -p freighter-server --features oci-test-engine --test oci_proxy -j2 -- --test-threads=1
+MUTANT blob-size-cap-not-applied: RED as required (rc=101; an_endless_blob_with_no_length_is_cut_at_the_cap_and_nothing_is_kept,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 1.42s,)
+MUTANT descriptor-size-not-passed-to-the-store: RED as required (rc=101; a_blob_that_does_not_carry_the_size_its_descriptor_declares_is_refused_and_nothing_is_kept,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.10s,)
+MUTANT descriptor-above-the-cap-not-refused-up-front: RED as required (rc=101; a_descriptor_above_the_cap_is_refused_before_the_upstream_is_asked,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.10s,)
+MUTANT idle-timeout-not-applied-to-the-body: RED as required (rc=101; a_stalled_upstream_is_cut_after_the_idle_timeout_and_nothing_is_kept,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 30.11s,)
+MUTANT total-deadline-not-applied-to-the-body: RED as required (rc=101; an_upstream_that_drips_bytes_is_cut_at_the_total_deadline,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 29.52s,)
+MUTANT request-timeout-not-applied-to-the-blob-request: RED as required (rc=101; an_upstream_that_never_answers_is_cut_after_the_idle_timeout,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 20.11s,)
+MUTANT manifest-deadline-not-applied: RED as required (rc=101; an_upstream_that_never_delivers_a_manifest_is_cut_at_the_deadline,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 20.10s,)
+MUTANT failure-reason-not-named: RED as required (rc=101; a_stalled_upstream_is_cut_after_the_idle_timeout_and_nothing_is_kept,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 1.09s,)
+MUTANT upstream-failure-is-not-a-502: RED as required (rc=101; a_descriptor_above_the_cap_is_refused_before_the_upstream_is_asked,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.10s,)
+MUTANT limits-accept-zero: RED as required (rc=101; tests::limits_default_to_a_bounded_fetch_and_a_nonsensical_limit_is_refused,result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s,)
+mutants: 10, selftest failures: 0
+df box: 45747 MB free; done 11:59:03

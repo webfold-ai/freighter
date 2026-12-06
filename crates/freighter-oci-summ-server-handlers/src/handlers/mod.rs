@@ -170,6 +170,7 @@ pub fn ops_error(err: OpsError) -> ApiError {
             .with_message("the request body did not arrive complete")
             .with_detail(detail),
         OpsError::Denied { reason } => ApiError::new(ErrorCode::Denied).with_message(reason),
+        OpsError::Upstream { reason } => ApiError::new(ErrorCode::Unsupported).with_status(StatusCode::BAD_GATEWAY).with_message(reason),
         OpsError::Internal(detail) => ApiError::internal(detail),
     }
 }

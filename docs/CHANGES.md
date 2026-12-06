@@ -56,3 +56,5 @@ With the `oci` feature compiled in, the binary gains one subcommand, `freighter 
 
 ## OCI proxy cache and admission control (P4)
 New optional keys `service.oci.proxy_file` and `service.oci.admission_file` (feature `oci` only). Setting either without `service.oci.enabled: true`, or in a binary built without `oci`, now stops startup with a named error. Behaviour with neither key set is unchanged (a 51-request matrix is byte-identical on the P4 binary, flag off, and with the feature compiled out). With a policy file: a denied pull answers `403` with the OCI error code `DENIED`, and the proxy namespace is read-only. See `docs/OCI-POLICY.md`.
+
+New optional `limits:` section in `service.oci.proxy_file` (`max_blob_bytes` default 16 GiB, `idle_timeout_secs` default 60, `blob_deadline_secs` default 3600). A proxied fetch that an upstream fails, stalls, drips or over-sends is now a `502` naming the reason (it was a bare `500`, and unbounded in size and time). With no proxy file nothing changes. See `docs/OCI-POLICY.md`.

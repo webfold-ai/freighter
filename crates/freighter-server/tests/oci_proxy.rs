@@ -75,6 +75,25 @@ struct MockState {
     tamper_blob: bool,
     tamper_manifest: bool,
     require_basic: Option<String>,
+    /// How a GET of the blob `mode_digest` misbehaves (every other blob is served normally).
+    blob_mode: BlobMode,
+    mode_digest: Option<String>,
+    /// A manifest GET is answered only after 20 s.
+    manifest_hang: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum BlobMode {
+    #[default]
+    Normal,
+    /// 64 MiB offered as a chunked body with no Content-Length.
+    Endless,
+    /// The first 2000 bytes, then silence for 30 s, then the rest.
+    Stall,
+    /// The whole blob, 1 KiB every 250 ms, with a correct Content-Length.
+    Drip,
+    /// Silence for 20 s before the response head.
+    Hang,
 }
 
 #[derive(Clone, Default)]
@@ -126,6 +145,9 @@ async fn mock_handler(State(mock): State<Mock>, req: Request<Body>) -> Response<
     let Some(rest) = path.strip_prefix("/v2/") else { return not_found() };
     let head = method == Method::HEAD;
     if let Some((_name, reference)) = rest.rsplit_once("/manifests/") {
+        if mock.state.lock().unwrap().manifest_hang {
+            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+        }
         let s = mock.state.lock().unwrap();
         let digest = if reference.starts_with("sha256:") { Some(reference.to_owned()) } else { s.tags.get(reference).cloned() };
         let Some((ct, bytes)) = digest.as_ref().and_then(|d| s.manifests.get(d)).cloned() else { return not_found() };
@@ -137,6 +159,13 @@ async fn mock_handler(State(mock): State<Mock>, req: Request<Body>) -> Response<
         return ok(bytes, &ct, &digest.unwrap(), head);
     }
     if let Some((_name, digest)) = rest.rsplit_once("/blobs/") {
+        let (mode, target, bytes) = {
+            let s = mock.state.lock().unwrap();
+            (s.blob_mode, s.mode_digest.clone(), s.blobs.get(digest).cloned())
+        };
+        if !head && mode != BlobMode::Normal && target.as_deref() == Some(digest) {
+            return misbehave(mode, digest, bytes.unwrap_or_default()).await;
+        }
         let s = mock.state.lock().unwrap();
         let Some(mut bytes) = s.blobs.get(digest).cloned() else { return not_found() };
         if s.tamper_blob {
@@ -145,6 +174,49 @@ async fn mock_handler(State(mock): State<Mock>, req: Request<Body>) -> Response<
         return ok(bytes, "application/octet-stream", digest, head);
     }
     not_found()
+}
+
+/// A blob response that does what `mode` says (see [`BlobMode`]).
+async fn misbehave(mode: BlobMode, digest: &str, bytes: Vec<u8>) -> Response<Body> {
+    use axum::body::Bytes;
+    let head = |len: Option<usize>| {
+        let b = Response::builder().status(StatusCode::OK).header(header::CONTENT_TYPE, "application/octet-stream").header("docker-content-digest", HeaderValue::from_str(digest).unwrap());
+        match len {
+            Some(n) => b.header(header::CONTENT_LENGTH, n),
+            None => b,
+        }
+    };
+    match mode {
+        BlobMode::Endless => {
+            let chunks = (0..1024).map(|_| Ok::<Bytes, std::io::Error>(Bytes::from(vec![b'x'; 65_536])));
+            head(None).body(Body::from_stream(tokio_stream::iter(chunks))).unwrap()
+        }
+        BlobMode::Stall | BlobMode::Drip => {
+            let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(1);
+            let len = bytes.len();
+            tokio::spawn(async move {
+                if mode == BlobMode::Stall {
+                    let _ = tx.send(Ok(Bytes::from(bytes[..2000].to_vec()))).await;
+                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                    let _ = tx.send(Ok(Bytes::from(bytes[2000..].to_vec()))).await;
+                } else {
+                    for piece in bytes.chunks(1024) {
+                        if tx.send(Ok(Bytes::from(piece.to_vec()))).await.is_err() {
+                            return;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                    }
+                }
+            });
+            head(Some(len)).body(Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx))).unwrap()
+        }
+        BlobMode::Hang => {
+            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+            let len = bytes.len();
+            head(Some(len)).body(Body::from(bytes)).unwrap()
+        }
+        BlobMode::Normal => unreachable!("served by the caller"),
+    }
 }
 
 async fn start_mock(mock: &Mock) -> String {
@@ -530,4 +602,233 @@ async fn futures_join(app: &Router, uri: &str) -> Vec<(StatusCode, Vec<u8>)> {
         out.push(h.await.unwrap());
     }
     out
+}
+
+
+// ------------------------------------------------------------------------------------------------------ bounds on a fetch from the upstream
+//
+// The reviewer of #15 measured that a blob fetched on a cache MISS had no size cap and no timeout. `limits:` of the proxy file bounds it: the bytes
+// (`max_blob_bytes`, and exactly the descriptor's size when a cached manifest names the blob), the silence (`idle_timeout_secs`) and the time
+// (`blob_deadline_secs`). A failure is a `502` that names the reason, nothing is stored (no partial file), and the client is never served the bytes.
+
+fn limits_yaml(url: &str, max_blob_bytes: u64, idle: u64, deadline: u64) -> String {
+    format!("upstreams:\n  - prefix: proxy/hub\n    url: {url}\nlimits:\n  max_blob_bytes: {max_blob_bytes}\n  idle_timeout_secs: {idle}\n  blob_deadline_secs: {deadline}\n")
+}
+
+fn tree(dir: &std::path::Path) -> (u64, usize) {
+    let (mut bytes, mut files) = (0, 0);
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for entry in std::fs::read_dir(next).into_iter().flatten().flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                pending.push(p);
+            } else if let Ok(m) = entry.metadata() {
+                bytes += m.len();
+                files += 1;
+            }
+        }
+    }
+    (bytes, files)
+}
+
+fn reset_peak() {
+    std::fs::write("/proc/self/clear_refs", "5").expect("reset the peak RSS counter");
+}
+
+fn peak_kib() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .unwrap()
+        .lines()
+        .find_map(|l| l.strip_prefix("VmHWM:"))
+        .and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
+        .expect("VmHWM")
+}
+
+fn blob_gets(mock: &Mock, digest: &str) -> usize {
+    mock.paths().iter().filter(|p| p.starts_with("GET ") && p.ends_with(&format!("/blobs/{digest}"))).count()
+}
+
+fn misbehaving(mock: &Mock, mode: BlobMode, digest: &str) {
+    let mut s = mock.state.lock().unwrap();
+    s.blob_mode = mode;
+    s.mode_digest = Some(digest.to_owned());
+}
+
+fn well_behaved(mock: &Mock) {
+    mock.state.lock().unwrap().blob_mode = BlobMode::Normal;
+}
+
+fn text(body: &[u8]) -> String {
+    String::from_utf8_lossy(&body[..body.len().min(400)]).into_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_endless_blob_with_no_length_is_cut_at_the_cap_and_nothing_is_kept() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let img = image("endless");
+    seed_mock(&mock, &img, &config_bytes("endless"), Some("v1"));
+    let url = start_mock(&mock).await;
+    let cap = 1_048_576;
+    let app = router_over(data.path(), cfg.path(), Some(&limits_yaml(&url, cap, 5, 60)), None);
+    // a digest no cached manifest names: no declared size, so only the cap protects the disk
+    let unknown = sha(b"a blob no manifest names");
+    misbehaving(&mock, BlobMode::Endless, &unknown);
+    let cache = data.path().join("cache");
+    let (bytes_before, files_before) = tree(&cache);
+    // sample the cache's size while the fetch runs: the cap is about what the disk may hold DURING it, not only after
+    let stop = Arc::new(AtomicBool::new(false));
+    let most = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let sampler = {
+        let (stop, most, cache) = (Arc::clone(&stop), Arc::clone(&most), cache.clone());
+        tokio::spawn(async move {
+            while !stop.load(Ordering::SeqCst) {
+                most.fetch_max(tree(&cache).0, Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+    };
+    reset_peak();
+    let before = peak_kib();
+    let (status, _h, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{unknown}")).await;
+    let after = peak_kib();
+    stop.store(true, Ordering::SeqCst);
+    let _ = sampler.await;
+    let grew = most.load(Ordering::SeqCst).saturating_sub(bytes_before);
+    println!(
+        "[oci=on storage=fs, proxy] endless blob (64 MiB offered, cap {cap}): {status} {:?}; cache grew by at most {grew} bytes during the fetch; peak RSS {before} -> {after} KiB",
+        text(&body)
+    );
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{}", text(&body));
+    assert!(text(&body).contains("max_blob_bytes"), "a named reason: {}", text(&body));
+    assert!(grew <= cap + 1_048_576, "the cache grew by {grew} bytes while fetching an endless blob (cap {cap})");
+    assert!(after.saturating_sub(before) < 64 * 1024, "RSS grew by {} KiB", after.saturating_sub(before));
+    assert_eq!(tree(&cache).1, files_before, "no partial file is left behind");
+    // the failure cached nothing: with the upstream behaving the same URL is a fresh fetch
+    well_behaved(&mock);
+    mock.state.lock().unwrap().blobs.insert(unknown.clone(), b"a blob no manifest names".to_vec());
+    let (status, _h, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{unknown}")).await;
+    assert_eq!((status, body.as_slice()), (StatusCode::OK, b"a blob no manifest names".as_slice()), "control: the same limits serve an honest blob");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_descriptor_above_the_cap_is_refused_before_the_upstream_is_asked() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let img = image("big");
+    seed_mock(&mock, &img, &config_bytes("big"), Some("v1"));
+    let url = start_mock(&mock).await;
+    let app = router_over(data.path(), cfg.path(), Some(&limits_yaml(&url, 100_000, 5, 60)), None);
+    assert_eq!(get(&app, "/v2/proxy/hub/lib/app/manifests/v1").await.0, StatusCode::OK);
+    let (status, _h, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.layer_digest)).await;
+    println!("[oci=on storage=fs, proxy] a {}-byte layer with max_blob_bytes 100000: {status} {:?}; upstream blob GETs {}", img.layer.len(), text(&body), blob_gets(&mock, &img.layer_digest));
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert!(text(&body).contains("max_blob_bytes"), "{}", text(&body));
+    assert_eq!(blob_gets(&mock, &img.layer_digest), 0, "the upstream was not asked for a blob above the cap");
+    // control: the config blob is under the cap and is fetched
+    assert_eq!(get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.config_digest)).await.0, StatusCode::OK);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stalled_upstream_is_cut_after_the_idle_timeout_and_nothing_is_kept() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let img = image("stall");
+    seed_mock(&mock, &img, &config_bytes("stall"), Some("v1"));
+    let url = start_mock(&mock).await;
+    let app = router_over(data.path(), cfg.path(), Some(&limits_yaml(&url, 16 << 20, 1, 120)), None);
+    assert_eq!(get(&app, "/v2/proxy/hub/lib/app/manifests/v1").await.0, StatusCode::OK);
+    misbehaving(&mock, BlobMode::Stall, &img.layer_digest);
+    let (_b, files_before) = tree(&data.path().join("cache"));
+    let started = std::time::Instant::now();
+    let (status, _h, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.layer_digest)).await;
+    let took = started.elapsed();
+    println!("[oci=on storage=fs, proxy] upstream sends 2000 bytes then goes silent (idle timeout 1 s): {status} after {took:?} {:?}", text(&body));
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{}", text(&body));
+    assert!(took < std::time::Duration::from_secs(8), "cut after {took:?}, not after the upstream's own 30 s");
+    assert!(text(&body).contains("stalled"), "{}", text(&body));
+    assert!(!body.windows(64).any(|w| w == &img.layer[..64]), "the client was served bytes of the failed fetch");
+    let (_b, files_after) = tree(&data.path().join("cache"));
+    assert_eq!(files_after, files_before, "no partial file is left");
+    well_behaved(&mock);
+    let (status, _h, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.layer_digest)).await;
+    assert_eq!((status, body), (StatusCode::OK, img.layer.clone()), "control: once the upstream behaves the same blob is fetched, verified and served");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_upstream_that_drips_bytes_is_cut_at_the_total_deadline() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let img = image("drip");
+    seed_mock(&mock, &img, &config_bytes("drip"), Some("v1"));
+    let url = start_mock(&mock).await;
+    // every chunk arrives well inside the idle timeout (2 s), the blob would take ~30 s: the 3 s deadline must end it
+    let app = router_over(data.path(), cfg.path(), Some(&limits_yaml(&url, 16 << 20, 2, 3)), None);
+    assert_eq!(get(&app, "/v2/proxy/hub/lib/app/manifests/v1").await.0, StatusCode::OK);
+    misbehaving(&mock, BlobMode::Drip, &img.layer_digest);
+    let (_b, files_before) = tree(&data.path().join("cache"));
+    let started = std::time::Instant::now();
+    let (status, _h, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.layer_digest)).await;
+    let took = started.elapsed();
+    println!("[oci=on storage=fs, proxy] upstream drips 1 KiB per 250 ms (deadline 3 s, idle 2 s): {status} after {took:?} {:?}", text(&body));
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{}", text(&body));
+    assert!(took < std::time::Duration::from_secs(10), "cut after {took:?}");
+    assert!(text(&body).contains("blob_deadline_secs"), "{}", text(&body));
+    assert_eq!(tree(&data.path().join("cache")).1, files_before, "no partial file is left");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_upstream_that_never_answers_is_cut_after_the_idle_timeout() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let img = image("hang");
+    seed_mock(&mock, &img, &config_bytes("hang"), Some("v1"));
+    let url = start_mock(&mock).await;
+    let app = router_over(data.path(), cfg.path(), Some(&limits_yaml(&url, 16 << 20, 1, 120)), None);
+    assert_eq!(get(&app, "/v2/proxy/hub/lib/app/manifests/v1").await.0, StatusCode::OK);
+    misbehaving(&mock, BlobMode::Hang, &img.layer_digest);
+    let started = std::time::Instant::now();
+    let (status, _h, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.layer_digest)).await;
+    let took = started.elapsed();
+    println!("[oci=on storage=fs, proxy] upstream accepts the request and never answers (idle timeout 1 s): {status} after {took:?} {:?}", text(&body));
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{}", text(&body));
+    assert!(took < std::time::Duration::from_secs(8), "cut after {took:?}, not after the upstream's own 20 s");
+    assert!(text(&body).contains("did not answer"), "{}", text(&body));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_blob_that_does_not_carry_the_size_its_descriptor_declares_is_refused_and_nothing_is_kept() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    // the manifest declares the layer 500 bytes larger than the upstream serves (the digest is the digest of what it serves)
+    let mut img = image("short");
+    let declared = img.layer.len() + 500;
+    img.manifest = String::from_utf8(img.manifest.clone()).unwrap().replace(&format!(r#""size":{}"#, img.layer.len()), &format!(r#""size":{declared}"#)).into_bytes();
+    img.manifest_digest = sha(&img.manifest);
+    seed_mock(&mock, &img, &config_bytes("short"), Some("v1"));
+    let url = start_mock(&mock).await;
+    let app = router_over(data.path(), cfg.path(), Some(&limits_yaml(&url, 16 << 20, 5, 60)), None);
+    assert_eq!(get(&app, "/v2/proxy/hub/lib/app/manifests/v1").await.0, StatusCode::OK);
+    let (_b, files_before) = tree(&data.path().join("cache"));
+    let (status, _h, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.layer_digest)).await;
+    println!("[oci=on storage=fs, proxy] blob 500 bytes shorter than its descriptor: {status} {:?}", text(&body));
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{}", text(&body));
+    assert!(text(&body).contains("descriptor"), "{}", text(&body));
+    assert_eq!(tree(&data.path().join("cache")).1, files_before, "no partial file is left");
+    assert_eq!(blob_gets(&mock, &img.layer_digest), 1);
+    let (status, _h, _b) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.layer_digest)).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "nothing was cached: the second request fails the same way");
+    assert_eq!(blob_gets(&mock, &img.layer_digest), 2, "and is a fresh upstream fetch");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_upstream_that_never_delivers_a_manifest_is_cut_at_the_deadline() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let img = image("mhang");
+    seed_mock(&mock, &img, &config_bytes("mhang"), Some("v1"));
+    let url = start_mock(&mock).await;
+    let app = router_over(data.path(), cfg.path(), Some(&limits_yaml(&url, 16 << 20, 1, 1)), None);
+    mock.state.lock().unwrap().manifest_hang = true;
+    let started = std::time::Instant::now();
+    let (status, _h, body) = get(&app, "/v2/proxy/hub/lib/app/manifests/v1").await;
+    let took = started.elapsed();
+    println!("[oci=on storage=fs, proxy] upstream never delivers the manifest (deadline 1 s): {status} after {took:?} {:?}", text(&body));
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{}", text(&body));
+    assert!(took < std::time::Duration::from_secs(8), "cut after {took:?}, not after the upstream's own 20 s");
+    assert!(text(&body).contains("manifest"), "{}", text(&body));
 }
