@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use axum::body::{to_bytes, Body};
+use axum::body::{to_bytes, Body, Bytes};
 use axum::extract::State;
 use axum::http::{header, HeaderValue, Method, Request, Response, StatusCode};
 use axum::Router;
@@ -173,6 +173,8 @@ struct MockState {
     require_basic: Option<String>,         // "user:password" required
     rate_limit_once: bool,                 // first manifest GET answers 429 Retry-After: 1
     stall: bool,                           // never answer a manifest GET
+    endless_manifest: bool,                // a manifest GET answers 512 MiB with no Content-Length
+    oversize_declared: bool,               // a manifest GET declares (and sends) 5 MiB
 }
 
 #[derive(Clone, Default)]
@@ -265,6 +267,28 @@ async fn mock_handler(State(mock): State<Mock>, req: Request<Body>) -> Response<
         }
         if method == Method::GET && mock.state.lock().unwrap().rate_limit_once && mock.served_429.fetch_add(1, Ordering::SeqCst) == 0 {
             return Response::builder().status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", "1").body(Body::empty()).unwrap();
+        }
+        {
+            let (endless, oversize) = {
+                let s = mock.state.lock().unwrap();
+                (s.endless_manifest, s.oversize_declared)
+            };
+            if method == Method::GET && endless {
+                let chunks = (0..8192).map(|_| Ok::<Bytes, std::io::Error>(Bytes::from(vec![b'{'; 65_536])));
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "application/vnd.oci.image.manifest.v1+json")
+                    .body(Body::from_stream(tokio_stream::iter(chunks)))
+                    .unwrap();
+            }
+            if method == Method::GET && oversize {
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "application/vnd.oci.image.manifest.v1+json")
+                    .header(header::CONTENT_LENGTH, 5 * 1024 * 1024)
+                    .body(Body::from(vec![b'{'; 5 * 1024 * 1024]))
+                    .unwrap();
+            }
         }
         let s = mock.state.lock().unwrap();
         let digest = if reference.starts_with("sha256:") { Some(reference.to_owned()) } else { s.tags.get(reference).cloned() };
@@ -634,4 +658,254 @@ async fn the_time_limit_stops_a_run_against_a_source_that_never_answers() {
     assert!(elapsed < Duration::from_secs(60), "the run returned: {elapsed:?}");
     assert_ne!(result.exit_code(), 0);
     assert_eq!(s.dest.head_manifest_digest("mirror/app", "v1").await, None);
+}
+
+// ------------------------------------------------------------------------------------------------------ review of #13: bounds and the engine's own checks
+
+/// Reset the kernel's peak-RSS counter of this process (`/proc/self/clear_refs`, "5") and read it back: the high-water mark since the reset, in KiB.
+fn reset_peak() {
+    std::fs::write("/proc/self/clear_refs", "5").expect("reset the peak RSS counter");
+}
+
+fn peak_kib() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .unwrap()
+        .lines()
+        .find_map(|l| l.strip_prefix("VmHWM:"))
+        .and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
+        .expect("VmHWM")
+}
+
+/// An OCI manifest of EXACTLY `total` bytes (padded through an annotation) over the given config and layer descriptors.
+fn padded_manifest(config: &Blob, layer: &Blob, total: usize) -> Manifest {
+    let build = |pad: usize| {
+        format!(
+            r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"{}","size":{}}},"layers":[{{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"{}","size":{}}}],"annotations":{{"pad":"{}"}}}}"#,
+            config.digest,
+            config.bytes.len(),
+            layer.digest,
+            layer.bytes.len(),
+            "x".repeat(pad)
+        )
+        .into_bytes()
+    };
+    let base = build(0).len();
+    let bytes = build(total - base);
+    assert_eq!(bytes.len(), total);
+    Manifest { digest: sha(&bytes), media_type: "application/vnd.oci.image.manifest.v1+json", bytes }
+}
+
+const CAP: usize = 4 * 1024 * 1024;
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_manifest_over_the_cap_is_refused_by_declared_length_and_by_streaming_and_at_the_cap_is_read() {
+    // exactly at the cap: read, parsed and synced; one byte over: refused with a named error and nothing written
+    for (total, expect_ok) in [(CAP, true), (CAP + 1, false)] {
+        let s = setup().await;
+        let (config, layer) = (blob("pad-config", 100), blob("pad-layer", 1000));
+        s.mock.add_blob(&config);
+        s.mock.add_blob(&layer);
+        let m = padded_manifest(&config, &layer, total);
+        s.mock.add_manifest(&m, Some("v1"));
+        let result = s.s_run(&pin_mapping("mirror/app", &m.digest, "v1")).await;
+        let lines = summary_lines(&result).join("\n");
+        println!("[oci=on storage=fs, manifest of {total} bytes] exit={} {}", result.exit_code(), lines.lines().next().unwrap_or(""));
+        if expect_ok {
+            assert_eq!(result.exit_code(), 0, "a manifest of exactly the cap is read: {lines}");
+            assert_eq!(s.dest.head_manifest_digest("mirror/app", "v1").await.as_deref(), Some(m.digest.as_str()));
+        } else {
+            assert_ne!(result.exit_code(), 0);
+            assert!(lines.contains("larger than") || lines.contains("too large") || lines.contains("exceed") || lines.contains("answer"), "a named error: {lines}");
+            assert_eq!(s.dest.mutations(), 0, "nothing written at the destination: {:?}", s.dest.since(0));
+            assert_eq!(s.dest.head_manifest_digest("mirror/app", "v1").await, None);
+        }
+    }
+
+    // declared over the cap (Content-Length 5 MiB): refused before any body byte is read
+    let s = setup().await;
+    let (config, layer) = (blob("c2", 100), blob("l2", 1000));
+    s.mock.add_blob(&config);
+    s.mock.add_blob(&layer);
+    let m = oci_manifest(&config, &[&layer]);
+    s.mock.add_manifest(&m, Some("v1"));
+    s.mock.state.lock().unwrap().oversize_declared = true;
+    let result = s.s_run(&pin_mapping("mirror/app", &m.digest, "v1")).await;
+    assert_ne!(result.exit_code(), 0);
+    assert_eq!(s.dest.mutations(), 0);
+    assert_eq!(s.dest.head_manifest_digest("mirror/app", "v1").await, None);
+
+    // no Content-Length and an endless body (512 MiB offered): reading stops at the cap, memory stays bounded, the tag never moves
+    let s = setup().await;
+    let m = oci_manifest(&config, &[&layer]);
+    s.mock.add_manifest(&m, Some("v1"));
+    s.mock.state.lock().unwrap().endless_manifest = true;
+    reset_peak();
+    let before = peak_kib();
+    let result = s.s_run(&pin_mapping("mirror/app", &m.digest, "v1")).await;
+    let after = peak_kib();
+    println!("[oci=on storage=fs, endless manifest] exit={} peak RSS {before} -> {after} KiB (cap {} KiB)", result.exit_code(), CAP / 1024);
+    assert_ne!(result.exit_code(), 0);
+    assert!(after.saturating_sub(before) < 96 * 1024, "RSS grew by {} KiB reading an endless manifest", after.saturating_sub(before));
+    assert_eq!(s.dest.mutations(), 0);
+    assert_eq!(s.dest.head_manifest_digest("mirror/app", "v1").await, None);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_blob_that_does_not_carry_the_bytes_its_descriptor_declares_is_refused() {
+    // the digest is right for the bytes, but the descriptor declares another size: too small (the source sends more) and too large (it sends fewer)
+    for (class, declared_delta) in [("descriptor smaller than the blob", -1000i64), ("descriptor larger than the blob", 5000i64)] {
+        let s = setup().await;
+        let config = blob("size-config", 200);
+        let layer = blob("size-layer", 200_000);
+        s.mock.add_blob(&config);
+        s.mock.add_blob(&layer);
+        let declared = (layer.bytes.len() as i64 + declared_delta) as usize;
+        let json = format!(
+            r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"{}","size":{}}},"layers":[{{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"{}","size":{declared}}}]}}"#,
+            config.digest,
+            config.bytes.len(),
+            layer.digest
+        );
+        let m = raw_manifest(json);
+        s.mock.add_manifest(&m, Some("v1"));
+        let result = s.s_run(&pin_mapping("mirror/app", &m.digest, "v1")).await;
+        let lines = summary_lines(&result).join("\n");
+        println!("[oci=on storage=fs, {class}] exit={} {}", result.exit_code(), lines.lines().next().unwrap_or(""));
+        assert_ne!(result.exit_code(), 0, "{class}: {lines}");
+        assert!(lines.contains("descriptor declares"), "{class}: a named error: {lines}");
+        assert_eq!(s.dest.head_manifest_digest("mirror/app", "v1").await, None, "{class}: the tag never moves");
+        assert_eq!(s.dest.status(Method::HEAD, &format!("/v2/mirror/app/blobs/{}", layer.digest)).await, StatusCode::NOT_FOUND, "{class}: nothing stored");
+    }
+}
+
+// ---- a lax destination: accepts whatever it is sent, so the ENGINE's own checks are what the rows below test
+
+#[derive(Default)]
+struct LaxState {
+    blobs: std::collections::BTreeSet<String>,
+    manifests: BTreeMap<String, (String, Vec<u8>)>, // reference (tag or digest) -> (digest, bytes)
+    fail_blob_put: Option<String>,                  // a blob digest whose PUT answers 500
+    lie_digest: Option<String>,                     // the digest every manifest HEAD reports
+}
+
+#[derive(Clone, Default)]
+struct Lax {
+    state: Arc<Mutex<LaxState>>,
+    log: Log,
+}
+
+async fn lax_handler(State(lax): State<Lax>, req: Request<Body>) -> Response<Body> {
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    let query = req.uri().query().unwrap_or("").to_owned();
+    lax.log.lock().unwrap().push(format!("{method} {path}"));
+    let body = to_bytes(req.into_body(), 64 << 20).await.unwrap_or_default().to_vec();
+    let empty = |status: StatusCode| Response::builder().status(status).body(Body::empty()).unwrap();
+    if path == "/v2/" {
+        return empty(StatusCode::OK);
+    }
+    let Some(rest) = path.strip_prefix("/v2/") else { return empty(StatusCode::NOT_FOUND) };
+    if let Some((_n, digest)) = rest.rsplit_once("/blobs/")
+        && !digest.starts_with("uploads")
+    {
+        if lax.state.lock().unwrap().blobs.contains(digest) {
+            return Response::builder().status(StatusCode::OK).header(header::CONTENT_LENGTH, 0).body(Body::empty()).unwrap();
+        }
+        return empty(StatusCode::NOT_FOUND);
+    }
+    if rest.ends_with("/blobs/uploads/") {
+        let name = rest.trim_end_matches("/blobs/uploads/");
+        return Response::builder()
+            .status(StatusCode::ACCEPTED)
+            .header(header::LOCATION, format!("/v2/{name}/blobs/uploads/session1"))
+            .body(Body::empty())
+            .unwrap();
+    }
+    if rest.contains("/blobs/uploads/") {
+        if method == Method::PUT {
+            let digest = query.split('&').find_map(|kv| kv.strip_prefix("digest=")).unwrap_or("").replace("%3A", ":");
+            if lax.state.lock().unwrap().fail_blob_put.as_deref() == Some(digest.as_str()) {
+                return empty(StatusCode::INTERNAL_SERVER_ERROR);
+            }
+            lax.state.lock().unwrap().blobs.insert(digest);
+            return empty(StatusCode::CREATED);
+        }
+        return Response::builder().status(StatusCode::ACCEPTED).header(header::LOCATION, path.clone()).body(Body::empty()).unwrap();
+    }
+    if let Some((_n, reference)) = rest.rsplit_once("/manifests/") {
+        if method == Method::PUT {
+            let digest = sha(&body);
+            let mut s = lax.state.lock().unwrap();
+            s.manifests.insert(reference.to_owned(), (digest.clone(), body.clone()));
+            s.manifests.insert(digest.clone(), (digest.clone(), body));
+            return Response::builder().status(StatusCode::CREATED).header("docker-content-digest", digest).body(Body::empty()).unwrap();
+        }
+        let s = lax.state.lock().unwrap();
+        return match s.manifests.get(reference) {
+            Some((digest, bytes)) => {
+                let shown = s.lie_digest.clone().unwrap_or_else(|| digest.clone());
+                let b = Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "application/vnd.oci.image.manifest.v1+json")
+                    .header("docker-content-digest", shown)
+                    .header(header::CONTENT_LENGTH, bytes.len());
+                if method == Method::HEAD { b.body(Body::empty()).unwrap() } else { b.body(Body::from(bytes.clone())).unwrap() }
+            }
+            None => empty(StatusCode::NOT_FOUND),
+        };
+    }
+    empty(StatusCode::NOT_FOUND)
+}
+
+async fn start_lax(lax: &Lax) -> String {
+    let app = Router::new().fallback(lax_handler).with_state(lax.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service()).await.unwrap();
+    });
+    url
+}
+
+impl Setup {
+    fn config_to(&self, dest_url: &str, mappings: &str) -> String {
+        self.config(TOKEN, None, mappings, "").replace(&self.dest.url, dest_url)
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_pin_the_destination_does_not_confirm_is_a_failure_even_when_the_engine_says_synced() {
+    let s = setup().await;
+    let (m, _blobs) = standard_image(&s.mock);
+    let lax = Lax::default();
+    lax.state.lock().unwrap().lie_digest = Some(format!("sha256:{}", "0".repeat(64)));
+    let url = start_lax(&lax).await;
+    let result = s.run(&s.config_to(&url, &pin_mapping("mirror/app", &m.digest, "v1"))).await;
+    println!("[oci=on storage=fs, lax destination reporting another digest] {:?}", summary_lines(&result).last());
+    assert_eq!(result.report.stats.images_synced, 1, "the lax destination accepted everything");
+    assert_eq!(result.pin_failures, vec!["mirror/app:v1".to_owned()], "the destination reports a digest that is not the pin");
+    assert_eq!(result.exit_code(), 1);
+    // control: the same destination telling the truth confirms the pin
+    let s2 = setup().await;
+    let (m2, _b) = standard_image(&s2.mock);
+    let honest = Lax::default();
+    let url2 = start_lax(&honest).await;
+    let ok = s2.run(&s2.config_to(&url2, &pin_mapping("mirror/app", &m2.digest, "v1"))).await;
+    assert!(ok.pin_failures.is_empty(), "{:?}", ok.pin_failures);
+    assert_eq!(ok.exit_code(), 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn after_a_blob_failure_the_engine_itself_never_pushes_the_manifest() {
+    let s = setup().await;
+    let (m, blobs) = standard_image(&s.mock);
+    let lax = Lax::default();
+    lax.state.lock().unwrap().fail_blob_put = Some(blobs[1].digest.clone());
+    let url = start_lax(&lax).await;
+    let result = s.run(&s.config_to(&url, &pin_mapping("mirror/app", &m.digest, "v1"))).await;
+    println!("[oci=on storage=fs, lax destination, a blob PUT answers 500] {:?}", summary_lines(&result).last());
+    assert_eq!(result.report.stats.images_failed, 1);
+    assert_ne!(result.exit_code(), 0);
+    let manifest_puts = lax.log.lock().unwrap().iter().filter(|l| l.starts_with("PUT ") && l.contains("/manifests/")).count();
+    assert_eq!(manifest_puts, 0, "the engine pushed a manifest after a blob failed: {:?}", lax.log.lock().unwrap());
 }

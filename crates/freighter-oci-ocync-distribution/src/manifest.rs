@@ -118,7 +118,7 @@ impl RegistryClient {
             .unwrap_or(MediaType::OciManifest.as_str())
             .into();
 
-        let raw_bytes = resp.bytes().await?.to_vec();
+        let raw_bytes = crate::json::manifest_body(resp).await?;
 
         let hash = Sha256::digest(&raw_bytes);
         let digest = Digest::from_sha256(hash);
@@ -231,7 +231,7 @@ async fn classify_referrers_response(resp: reqwest::Response) -> Result<Option<I
 
     match status {
         StatusCode::OK => {
-            let index: ImageIndex = crate::json::answer(resp, crate::json::NO_LIMIT).await?;
+            let index: ImageIndex = crate::json::answer(resp, crate::json::MAX_MANIFEST).await?;
             Ok(Some(index))
         }
         StatusCode::NOT_FOUND => Ok(None),

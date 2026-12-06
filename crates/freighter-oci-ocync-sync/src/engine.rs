@@ -2646,14 +2646,22 @@ async fn transfer_claimed_blob(
                     })?;
                     let stream = io.source_client.blob_pull(io.source_repo, digest).await?;
                     futures_util::pin_mut!(stream);
+                    let mut seen: u64 = 0;
                     while let Some(chunk) = stream.next().await {
                         let chunk = chunk?;
+                        seen += chunk.len() as u64;
+                        if seen > size {
+                            return Err(size_error(digest, size, seen));
+                        }
                         writer
                             .write_chunk(&chunk)
                             .map_err(|e| ocync_distribution::Error::Io {
                                 context: "staging write",
                                 source: e.into(),
                             })?;
+                    }
+                    if seen != size {
+                        return Err(size_error(digest, size, seen));
                     }
                     writer.finish().map_err(|e| ocync_distribution::Error::Io {
                         context: "staging finalize",
@@ -2699,6 +2707,45 @@ async fn transfer_claimed_blob(
     }
 }
 
+/// A blob that does not carry the bytes its descriptor declares. (Freighter addition.)
+fn size_error(digest: &Digest, declared: u64, got: u64) -> ocync_distribution::Error {
+    ocync_distribution::Error::RegistryProtocol {
+        reason: format!("blob {digest}: the descriptor declares {declared} bytes, the source sent {got}"),
+    }
+}
+
+/// A source blob stream that must carry exactly `size` bytes: one chunk past the declared size, or an end short of it, is an error (the push is
+/// abandoned and nothing is stored under the digest). The source is read at most one chunk beyond the declared size. (Freighter addition.)
+fn exact_len<S>(
+    stream: S,
+    digest: Digest,
+    size: u64,
+) -> impl futures_util::Stream<Item = Result<Bytes, ocync_distribution::Error>> + Send + 'static
+where
+    S: futures_util::Stream<Item = Result<Bytes, ocync_distribution::Error>> + Send + 'static,
+{
+    futures_util::stream::unfold((Box::pin(stream), 0u64, false), move |(mut inner, seen, finished)| {
+        let digest = digest.clone();
+        async move {
+            if finished {
+                return None;
+            }
+            match inner.next().await {
+                Some(Ok(chunk)) => {
+                    let seen = seen + chunk.len() as u64;
+                    if seen > size {
+                        return Some((Err(size_error(&digest, size, seen)), (inner, seen, true)));
+                    }
+                    Some((Ok(chunk), (inner, seen, false)))
+                }
+                Some(Err(e)) => Some((Err(e), (inner, seen, true))),
+                None if seen == size => None,
+                None => Some((Err(size_error(&digest, size, seen)), (inner, seen, true))),
+            }
+        }
+    })
+}
+
 /// How a copy ended when it did not fail.
 enum PushOutcome {
     Pushed,
@@ -2736,7 +2783,7 @@ where
             () = io.cancel.notified() => return Ok(PushOutcome::Cancelled),
             stream = open() => stream?,
         };
-        slot.push_stream(io.target_repo, digest, stream).await?;
+        slot.push_stream(io.target_repo, digest, exact_len(stream.map(|r| r.map_err(Into::into)), digest.clone(), size)).await?;
         Ok(PushOutcome::Pushed)
     })
     .await;

@@ -90,6 +90,7 @@
 //! concurrently without a lock.
 
 mod algorithm;
+mod backend;
 mod hasher;
 mod paths;
 mod read;
@@ -97,6 +98,7 @@ mod store;
 mod upload;
 
 pub use algorithm::DigestAlgorithm;
+pub use backend::{BlobBackend, FsBlobBackend};
 pub use read::{Blob, BlobStream, ByteRange, ResolvedRange};
 pub use store::{BlobStore, DEFAULT_READ_CHUNK_SIZE, MIN_READ_CHUNK_SIZE};
 pub use upload::{Upload, UploadId};

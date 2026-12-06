@@ -184,9 +184,12 @@ pub(crate) fn parse<T: serde::de::DeserializeOwned>(
 /// returns, and short of a body that would exhaust memory.
 pub(crate) const MAX_SMALL_ANSWER: usize = 1024 * 1024;
 
-/// The limit on a tag list page or referrers index: none, as a registry may
-/// return a whole repository's in one page.
-pub(crate) const NO_LIMIT: usize = usize::MAX;
+/// The longest manifest document read: the OCI distribution spec's recommended maximum (4 MiB), above which a registry refuses a manifest, so a
+/// source that sends more is refused here before it can take memory. (Freighter addition.)
+pub(crate) const MAX_MANIFEST: usize = 4 * 1024 * 1024;
+
+/// The longest tag list page read (a repository of many tens of thousands of tags is well under it). (Freighter addition.)
+pub(crate) const MAX_TAG_PAGE: usize = 16 * 1024 * 1024;
 
 /// `response`'s body, or `None` once it is known to pass `max` bytes: from
 /// its declared length before any is read, else as it arrives.
@@ -229,6 +232,15 @@ pub(crate) async fn read_start(
     }
     body.truncate(MAX_SMALL_ANSWER);
     Ok(())
+}
+
+/// A manifest answer's body, refused ([`Error::AnswerTooLarge`]) when it is declared over [`MAX_MANIFEST`] or runs past it without a declared length;
+/// nothing past the limit is read. (Freighter addition.)
+pub(crate) async fn manifest_body(mut response: reqwest::Response) -> Result<Vec<u8>, Error> {
+    match read_capped(&mut response, MAX_MANIFEST).await? {
+        Some(body) => Ok(body),
+        None => Err(Error::AnswerTooLarge { url: shown_url(&response), max: MAX_MANIFEST }),
+    }
 }
 
 /// The text of an error answer's body, read up to [`MAX_SMALL_ANSWER`]

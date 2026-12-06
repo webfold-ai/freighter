@@ -113,7 +113,7 @@ impl RegistryClient {
                         .and_then(parse_next_link);
 
                     let tag_list: TagListResponse =
-                        crate::json::answer(resp, crate::json::NO_LIMIT).await?;
+                        crate::json::answer(resp, crate::json::MAX_TAG_PAGE).await?;
                     Ok((next_url, tag_list))
                 })
                 .await?;

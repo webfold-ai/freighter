@@ -62,6 +62,8 @@ freighter-oci-sync = { workspace = true }
 freighter-oci-proxy = { workspace = true }
 axum = { workspace = true, features = ["tokio", "http1"] }
 tokio = { workspace = true, features = ["net", "time"] }
+summ-storage = { package = "freighter-oci-summ-storage", path = "../freighter-oci-summ-storage" }
+summ-core = { package = "freighter-oci-summ-core", path = "../freighter-oci-summ-core" }
 async-trait = { workspace = true }
 hyper = { workspace = true }
 tower = { workspace = true }
