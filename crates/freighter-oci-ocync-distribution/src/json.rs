@@ -348,6 +348,14 @@ mod tests {
         );
     }
 
+    /// The two caps are asserted once as values (the rows that feed bodies derive their sizes from these constants, so they cannot notice a constant that
+    /// moved): a manifest is read to 4 MiB, a tag-list page to 16 MiB. Breaks if either is raised or lowered.
+    #[test]
+    fn the_read_caps_are_the_documented_values() {
+        assert_eq!(MAX_MANIFEST, 4 * 1024 * 1024);
+        assert_eq!(MAX_TAG_PAGE, 16 * 1024 * 1024);
+    }
+
     /// A body past the limit is refused from its declared length before any
     /// is read, or as it streams when none is declared, and one at the limit
     /// is read. Breaks if either check is dropped or is off by one.

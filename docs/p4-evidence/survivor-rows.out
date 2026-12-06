@@ -1,0 +1,36 @@
+df box: 49959 MB free
+branch yokoszn/oci-p4-proxy-admission head cd15b4a
+ .../freighter-oci-ocync-distribution/src/client.rs | 29 +++++++
+ .../freighter-oci-ocync-distribution/src/json.rs   |  8 ++
+ .../freighter-oci-ocync-distribution/src/tags.rs   | 92 ++++++++++++++++++++++
+ 3 files changed, 129 insertions(+)
+=== baseline: the new rows on the unmutated tree (must be green)
+distribution rc=0
+test client::redirect_policy_tests::a_redirect_chain_is_followed_up_to_the_hop_limit_and_refused_past_it ... ok
+test json::tests::the_read_caps_are_the_documented_values ... ok
+test tags::tests::a_tag_page_over_the_cap_is_refused_and_one_at_the_cap_is_read ... ok
+test tags::tests::an_endless_tag_page_with_no_length_is_refused_and_bounded ... [tag page, endless no-length answer] server wrote 26869760 bytes of 512 MiB offered (cap 16777216); process peak RSS 87216 kB
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 626 filtered out; finished in 0.83s
+sync blob_sizes rc=0
+test a_blob_of_exactly_the_declared_size_is_synced_on_both_paths ... ok
+test direct_path_an_overlong_blob_is_refused_and_the_source_is_not_read_to_the_end ... [direct, overlong] images_failed=1 source wrote 4128768 of 536870912 bytes offered; manifest PUTs 0
+test staging_path_a_short_blob_is_refused_and_nothing_is_staged_or_pushed ... [staging, short] images_failed=1 staged files ["3b3c898da1e05c7b08fd21c93d8bb440eb838a909401af9c67b3ce8b966da413"] blob PUTs ["digest=sha256%3A3b3c898da1e05c7b08fd21c93d8bb440eb838a9
+test staging_path_an_overlong_blob_is_refused_and_nothing_is_staged_or_pushed ... [staging, overlong] images_failed=1 source wrote 3014656 of 536870912 bytes offered; staged files ["3b3c898da1e05c7b08fd21c93d8bb440eb838a909401af9c67b3ce8b966da413"]
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+=== the lib suite as a whole on the tree with the rows
+distribution lib rc=0: test result: ok. 630 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.24s
+restore point 12724e4
+=== mutation run
+MUTANT tag-page-uncapped: RED as required (rc=101; tags::tests::a_tag_page_over_the_cap_is_refused_and_one_at_the_cap_is_read,tags::tests::an_endless_tag_page_with_no_length_is_refused_and_bounded,result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 628 filtered out; finished in 4.52s,)
+MUTANT tag-cap-raised-to-64MiB: RED as required (rc=101; json::tests::the_read_caps_are_the_documented_values,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 629 filtered out; finished in 0.00s,)
+MUTANT tag-cap-lowered-to-1MiB: RED as required (rc=101; json::tests::the_read_caps_are_the_documented_values,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 629 filtered out; finished in 0.00s,)
+MUTANT manifest-cap-raised-to-64MiB: RED as required (rc=101; json::tests::the_read_caps_are_the_documented_values,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 629 filtered out; finished in 0.00s,)
+MUTANT manifest-cap-lowered-to-1MiB: RED as required (rc=101; json::tests::the_read_caps_are_the_documented_values,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 629 filtered out; finished in 0.00s,)
+MUTANT redirect-hop-limit-off: RED as required (rc=101; client::redirect_policy_tests::a_redirect_chain_is_followed_up_to_the_hop_limit_and_refused_past_it,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 629 filtered out; finished in 0.07s,)
+MUTANT redirect-hop-limit-raised: RED as required (rc=101; client::redirect_policy_tests::a_redirect_chain_is_followed_up_to_the_hop_limit_and_refused_past_it,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 629 filtered out; finished in 0.07s,)
+MUTANT redirect-hop-limit-lowered: RED as required (rc=101; client::redirect_policy_tests::a_redirect_chain_is_followed_up_to_the_hop_limit_and_refused_past_it,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 629 filtered out; finished in 0.04s,)
+MUTANT direct-overlong-check-off: RED as required (rc=101; direct_path_an_overlong_blob_is_refused_and_the_source_is_not_read_to_the_end,result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.20s,)
+MUTANT staging-overlong-check-off: RED as required (rc=101; staging_path_an_overlong_blob_is_refused_and_nothing_is_staged_or_pushed,result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.17s,)
+MUTANT staging-short-check-off: RED as required (rc=101; staging_path_a_short_blob_is_refused_and_nothing_is_staged_or_pushed,result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s,)
+mutants: 11, selftest failures: 0
+df box: 50356 MB free; done 11:14:03

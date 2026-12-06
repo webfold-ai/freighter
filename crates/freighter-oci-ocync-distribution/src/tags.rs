@@ -359,4 +359,96 @@ mod tests {
             }
         }
     }
+    /// A tag-list page is read under its own cap (16 MiB, Freighter addition): a page of exactly the cap is read, one byte over is refused by its declared
+    /// length with a named error. Breaks if the page read goes uncapped or the cap is moved.
+    #[tokio::test]
+    async fn a_tag_page_over_the_cap_is_refused_and_one_at_the_cap_is_read() {
+        let cap = crate::json::MAX_TAG_PAGE;
+        let page = br#"{"name":"repo","tags":["a","b"]}"#;
+        for (total, expect_ok) in [(cap, true), (cap + 1, false)] {
+            let mut body = page.to_vec();
+            body.resize(total, b' ');
+            let server = wiremock::MockServer::start().await;
+            wiremock::Mock::given(wiremock::matchers::method("GET"))
+                .and(wiremock::matchers::path("/v2/repo/tags/list"))
+                .respond_with(wiremock::ResponseTemplate::new(200).set_body_raw(body, "application/json"))
+                .mount(&server)
+                .await;
+            let client = crate::client::RegistryClientBuilder::new(url::Url::parse(&server.uri()).unwrap()).build().unwrap();
+            let got = client.list_tags(&RepositoryName::new("repo").unwrap()).await;
+            if expect_ok {
+                assert_eq!(got.unwrap(), vec!["a".to_owned(), "b".to_owned()], "a page of exactly the cap is read");
+            } else {
+                match got {
+                    Err(Error::AnswerTooLarge { max, .. }) => assert_eq!(max, cap),
+                    other => panic!("one byte over the cap must be AnswerTooLarge, got {other:?}"),
+                }
+            }
+        }
+    }
+
+    /// An endless tag page with no Content-Length (512 MiB offered) is refused as it streams: the server cannot write more than the cap and the socket
+    /// buffers, and the process peak RSS is printed beside it. Breaks if the page read goes uncapped.
+    #[tokio::test]
+    async fn an_endless_tag_page_with_no_length_is_refused_and_bounded() {
+        use std::io::{Read as _, Write as _};
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let cap = crate::json::MAX_TAG_PAGE;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let most = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&most);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let counter = Arc::clone(&counter);
+                std::thread::spawn(move || {
+                    let mut request = Vec::new();
+                    let mut byte = [0u8; 1];
+                    while !request.ends_with(b"\r\n\r\n") {
+                        if stream.read(&mut byte).unwrap_or(0) == 0 {
+                            return;
+                        }
+                        request.push(byte[0]);
+                    }
+                    let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n";
+                    if stream.write_all(head.as_bytes()).is_err() {
+                        return;
+                    }
+                    let chunk = vec![b' '; 65_536];
+                    let mut sent = 0usize;
+                    for _ in 0..8192 {
+                        let framed = stream
+                            .write_all(b"10000\r\n")
+                            .and_then(|()| stream.write_all(&chunk))
+                            .and_then(|()| stream.write_all(b"\r\n"));
+                        if framed.is_err() {
+                            break;
+                        }
+                        sent += chunk.len();
+                        counter.fetch_max(sent, Ordering::SeqCst);
+                    }
+                });
+            }
+        });
+        let client = crate::client::RegistryClientBuilder::new(url::Url::parse(&format!("http://127.0.0.1:{port}")).unwrap()).build().unwrap();
+        let _ = std::fs::write("/proc/self/clear_refs", "5");
+        let got = client.list_tags(&RepositoryName::new("repo").unwrap()).await;
+        match got {
+            Err(Error::AnswerTooLarge { max, .. }) => assert_eq!(max, cap),
+            other => panic!("an endless page must be AnswerTooLarge, got {other:?}"),
+        }
+        drop(client);
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let written = most.load(Ordering::SeqCst);
+        let peak = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| s.lines().find_map(|l| l.strip_prefix("VmHWM:").map(|v| v.trim().to_owned())))
+            .unwrap_or_default();
+        println!("[tag page, endless no-length answer] server wrote {written} bytes of 512 MiB offered (cap {cap}); process peak RSS {peak}");
+        assert!(written < cap + 32 * 1024 * 1024, "the server wrote {written} bytes: the read did not stop at the cap");
+    }
+
 }

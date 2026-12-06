@@ -1204,4 +1204,33 @@ mod redirect_policy_tests {
         assert_eq!(outcome, Ok(200));
         assert_eq!(hits, 1);
     }
+    /// A chain of `hops` redirects on one loopback server, ending in a 200.
+    async fn chain(hops: usize) -> Result<u16, String> {
+        let server = MockServer::start().await;
+        for i in 0..hops {
+            Mock::given(wiremock::matchers::path(format!("/hop/{i}")))
+                .respond_with(ResponseTemplate::new(302).insert_header("location", format!("{}/hop/{}", server.uri(), i + 1).as_str()))
+                .mount(&server)
+                .await;
+        }
+        Mock::given(wiremock::matchers::path(format!("/hop/{hops}"))).respond_with(ResponseTemplate::new(200)).mount(&server).await;
+        // the registry is itself on loopback, so the denylist does not interfere: only the hop limit is under test
+        let client = reqwest::Client::builder().redirect(redirect_policy(true)).build().unwrap();
+        client.get(format!("{}/hop/0", server.uri())).send().await.map(|r| r.status().as_u16()).map_err(|e| e.to_string())
+    }
+
+    /// The redirect hop limit (Freighter addition, `previous().len() >= 10`): a short chain is followed, an 11-hop chain is refused with a named error, and
+    /// the limit sits where the code puts it (9 followed, the 10th refused). Breaks if the limit is dropped, raised or lowered.
+    #[tokio::test]
+    async fn a_redirect_chain_is_followed_up_to_the_hop_limit_and_refused_past_it() {
+        crate::install_crypto_provider();
+        assert_eq!(chain(3).await, Ok(200), "a short chain is followed");
+        assert_eq!(chain(9).await, Ok(200), "9 redirects are followed");
+        for hops in [10, 11, 25] {
+            let outcome = chain(hops).await;
+            let message = outcome.clone().expect_err(&format!("a chain of {hops} redirects must be refused"));
+            assert!(message.contains("too many redirects") || message.contains("redirect"), "a named error at {hops} hops: {message}");
+        }
+    }
+
 }
