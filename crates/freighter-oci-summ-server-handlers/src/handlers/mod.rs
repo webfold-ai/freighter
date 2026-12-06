@@ -169,6 +169,7 @@ pub fn ops_error(err: OpsError) -> ApiError {
         OpsError::BodyIncomplete(detail) => ApiError::new(ErrorCode::BlobUploadInvalid)
             .with_message("the request body did not arrive complete")
             .with_detail(detail),
+        OpsError::Denied { reason } => ApiError::new(ErrorCode::Denied).with_message(reason),
         OpsError::Internal(detail) => ApiError::internal(detail),
     }
 }

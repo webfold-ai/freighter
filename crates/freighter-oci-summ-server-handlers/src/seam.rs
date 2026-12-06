@@ -479,6 +479,9 @@ pub enum OpsError {
     ManifestBlobUnknown {
         digest: Digest,
     },
+    /// A policy refused the request (admission control, or a write to a read-only cache namespace). `reason` names the rule and is sent to
+    /// the client as the message of a `403 DENIED`.
+    Denied { reason: String },
     Internal(String),
 }
 

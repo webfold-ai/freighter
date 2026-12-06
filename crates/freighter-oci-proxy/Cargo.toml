@@ -1,0 +1,25 @@
+[package]
+name = "freighter-oci-proxy"
+version.workspace = true
+authors.workspace = true
+description = "Proxy cache and admission control for the Freighter OCI registry: a decorator over the registry seam (cargo feature oci only)"
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+
+[dependencies]
+freighter-oci-sync = { workspace = true }
+ocync-distribution = { package = "freighter-oci-ocync-distribution", path = "../freighter-oci-ocync-distribution" }
+summ-core = { package = "freighter-oci-summ-core", path = "../freighter-oci-summ-core" }
+summ-server = { package = "freighter-oci-summ-server-handlers", path = "../freighter-oci-summ-server-handlers" }
+async-trait = { workspace = true }
+axum = { workspace = true }
+futures-util = { version = "0.3", default-features = false }
+serde = { workspace = true, features = ["derive"] }
+serde_yaml = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

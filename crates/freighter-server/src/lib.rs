@@ -40,6 +40,12 @@ pub struct OciConfig {
     /// Directory for the OCI metadata (RocksDB), staged uploads and blobs: local disk, an interim exception to "durable state is iotaDB".
     #[serde(default)]
     pub data_dir: Option<std::path::PathBuf>,
+    /// Optional: the proxy cache configuration file (see `freighter-oci-proxy`). Needs `enabled: true`.
+    #[serde(default)]
+    pub proxy_file: Option<std::path::PathBuf>,
+    /// Optional: the admission policy file (an allow-list of repositories and manifest digests that may be pulled). Needs `enabled: true`.
+    #[serde(default)]
+    pub admission_file: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -287,6 +293,9 @@ pub fn check_oci_startup(
     auth_accepts_any_header: bool,
 ) -> Result<(), &'static str> {
     if !oci.enabled {
+        if oci.proxy_file.is_some() || oci.admission_file.is_some() {
+            return Err("service.oci.proxy_file and service.oci.admission_file need service.oci.enabled: a policy that is not enforced is refused, not ignored");
+        }
         return Ok(());
     }
     if !oci_compiled_in {
@@ -309,7 +318,7 @@ mod oci_startup_tests {
     use super::*;
 
     fn on() -> OciConfig {
-        OciConfig { enabled: true, data_dir: Some("/var/lib/x/oci".into()) }
+        OciConfig { enabled: true, data_dir: Some("/var/lib/x/oci".into()), ..OciConfig::default() }
     }
 
     #[test]
@@ -323,7 +332,19 @@ mod oci_startup_tests {
         assert!(check_oci_startup(&on(), true, false, false).unwrap_err().contains("without the `oci` feature"));
         assert!(check_oci_startup(&on(), false, true, false).unwrap_err().contains("auth_required"));
         assert!(check_oci_startup(&on(), true, true, true).unwrap_err().contains("`yes` authentication backend"));
-        let no_dir = OciConfig { enabled: true, data_dir: None };
+        let no_dir = OciConfig { enabled: true, data_dir: None, ..OciConfig::default() };
         assert!(check_oci_startup(&no_dir, true, true, false).unwrap_err().contains("data_dir"));
+    }
+
+    #[test]
+    fn a_policy_file_without_the_surface_is_refused_not_ignored() {
+        for cfg in [
+            OciConfig { proxy_file: Some("/etc/p.yaml".into()), ..OciConfig::default() },
+            OciConfig { admission_file: Some("/etc/a.yaml".into()), ..OciConfig::default() },
+        ] {
+            assert!(check_oci_startup(&cfg, true, true, false).unwrap_err().contains("need service.oci.enabled"));
+        }
+        let with_files = OciConfig { proxy_file: Some("/etc/p.yaml".into()), admission_file: Some("/etc/a.yaml".into()), ..on() };
+        assert_eq!(check_oci_startup(&with_files, true, true, false), Ok(()));
     }
 }

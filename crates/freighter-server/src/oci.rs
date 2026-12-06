@@ -43,6 +43,17 @@ pub fn open_registry(data_dir: &Path) -> Result<Arc<dyn Registry>, String> {
     Ok(Arc::new(backend))
 }
 
+/// A second registry for the proxy cache (`freighter-oci-proxy`): a cached manifest is stored BEFORE the blobs it names (they are fetched when a client
+/// asks for them), so manifest reference validation is off here and only here. Lives in its own directory, beside the main registry.
+///
+/// # Errors
+/// A message if the directory cannot be created or the stores cannot be opened.
+pub fn open_cache_registry(data_dir: &Path) -> Result<Arc<dyn Registry>, String> {
+    std::fs::create_dir_all(data_dir).map_err(|e| format!("creating {}: {e}", data_dir.display()))?;
+    let options = summ_registry::RegistryOptions { validate_references: false, ..summ_registry::RegistryOptions::default() };
+    Ok(Arc::new(Backend::open(data_dir, Engine::Rocks, options)?))
+}
+
 /// The `/v2` routes of `registry`, behind authentication and authorization by `state.auth`.
 pub fn from_parts(registry: Arc<dyn Registry>, state: Arc<ServiceState>) -> Router {
     let app = AppState::new(registry, ServerConfig::default());

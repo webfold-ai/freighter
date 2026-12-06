@@ -1941,6 +1941,7 @@ dependencies = [
  "freighter-api-types",
  "freighter-auth",
  "freighter-fs-index",
+ "freighter-oci-proxy",
  "freighter-oci-sync",
  "freighter-pg-index",
  "freighter-server",
@@ -2083,6 +2084,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "freighter-oci-proxy"
+version = "2.0.1"
+dependencies = [
+ "async-trait",
+ "axum",
+ "freighter-oci-ocync-distribution",
+ "freighter-oci-summ-core",
+ "freighter-oci-summ-server-handlers",
+ "freighter-oci-sync",
+ "futures-util",
+ "serde",
+ "serde_yaml",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "freighter-oci-summ-core"
 version = "0.1.1"
 dependencies = [
@@ -2209,6 +2227,7 @@ dependencies = [
  "freighter-auth",
  "freighter-client",
  "freighter-fs-index",
+ "freighter-oci-proxy",
  "freighter-oci-summ-registry",
  "freighter-oci-summ-server-handlers",
  "freighter-oci-sync",

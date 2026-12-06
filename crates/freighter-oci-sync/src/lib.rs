@@ -582,6 +582,31 @@ enum SourceAuthKind<'a> {
     BasicDirect(&'a str, &'a str),
 }
 
+/// A client for an upstream registry: anonymous, with the Docker token exchange, or with Basic sent directly. Public for the proxy cache, which
+/// talks to its upstreams with the same client, the same wire guard and the same credential handling as `freighter sync`.
+pub fn registry_client(
+    url: &url::Url,
+    credential: Option<(&str, &str)>,
+    auth: SourceAuth,
+) -> Result<Arc<RegistryClient>, SyncError> {
+    let kind = match (credential, auth) {
+        (None, _) => SourceAuthKind::Anonymous,
+        (Some((u, p)), SourceAuth::TokenExchange) => SourceAuthKind::TokenExchange(u, p),
+        (Some((u, p)), SourceAuth::Basic) => SourceAuthKind::BasicDirect(u, p),
+    };
+    client_for(url, kind)
+}
+
+/// Read an upstream credential (`username:password`) from an owner-only regular file, with the same shape checks as a sync source.
+/// Standard input is not accepted here.
+pub fn read_credential_pair(path: &str) -> Result<(String, String), ConfigError> {
+    if path == "-" {
+        return refuse("a credential is read from a file here, not from standard input");
+    }
+    let mut stdin_used = false;
+    source_pair(&read_secret(path, &mut stdin_used)?)
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Run
 
