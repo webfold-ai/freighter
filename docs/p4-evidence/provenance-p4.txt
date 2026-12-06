@@ -1,0 +1,22 @@
+    workspace artifacts removed from /home/ctown-admin/factory/p0-freighter/target-p4f: 471 entries (140 members)
+--- P4 ON (head): tree /home/ctown-admin/factory/p0-freighter/freighter-p4 at 096497dbe0e9e133041bf9abebd2efce6fd670b0, target dir /home/ctown-admin/factory/p0-freighter/target-p4f (used by this tree only), features filesystem-index-backend,filesystem-auth-backend,oci
+build rc=0 13:21:15:     Finished `release` profile [optimized + debuginfo] target(s) in 20m 12s
+sha256 009e562769fc619c5fd3bebbf5eb811f48872948cb777e6d1d0791630e086560  freighter-p4e-on  size 913334960
+    marker 'with NO admission policy' present: yes (required yes); marker 'oci_blob_backend' present: no (required no)
+    strings counts: limits.max_blob_bytes=1 oci_blob_backend=0 NO-ADMISSION-POLICY-warning=1 oci_enabled=1
+    workspace artifacts removed from /home/ctown-admin/factory/p0-freighter/target-p4f: 406 entries (140 members)
+--- P4 OFF (head): tree /home/ctown-admin/factory/p0-freighter/freighter-p4 at 096497dbe0e9e133041bf9abebd2efce6fd670b0, target dir /home/ctown-admin/factory/p0-freighter/target-p4f (used by this tree only), features filesystem-index-backend,filesystem-auth-backend
+build rc=0 13:24:43:     Finished `release` profile [optimized + debuginfo] target(s) in 3m 19s
+sha256 c371b88f1f64066d6303b7ec53f17bcc0e845b1be027e6bc64f9a4a1f2c058df  freighter-p4e-off  size 325682568
+    marker 'oci_enabled' present: yes (required yes); marker 'with NO admission policy' present: no (required no)
+    strings counts: limits.max_blob_bytes=0 oci_blob_backend=0 NO-ADMISSION-POLICY-warning=0 oci_enabled=1
+    workspace artifacts removed from /home/ctown-admin/factory/p0-freighter/target-mainf: 310 entries (136 members)
+--- main ON (base): tree /home/ctown-admin/factory/p0-freighter/freighter-main at 1b20116b9eb7d44916dc8c5e74e17eb889f87abc, target dir /home/ctown-admin/factory/p0-freighter/target-mainf (used by this tree only), features filesystem-index-backend,filesystem-auth-backend,oci
+build rc=0 13:43:42:     Finished `release` profile [optimized + debuginfo] target(s) in 18m 53s
+sha256 59427f1359bc56ca537988e474c70a5c2c7ad71934de78a53d66381aadfae2c0  freighter-maine-on  size 908646880
+    marker 'oci_enabled' present: yes (required yes); marker 'with NO admission policy' present: no (required no)
+    strings counts: limits.max_blob_bytes=0 oci_blob_backend=0 NO-ADMISSION-POLICY-warning=0 oci_enabled=1
+dependency graph of the OFF builds (cargo tree -e normal, lines): main 864, P4 head 864
+
+OFF dependency tree (cargo tree -p freighter --no-default-features --features filesystem-index-backend,filesystem-auth-backend -e normal, workspace paths stripped): main 1b20116 864 lines, P4 head 096497d 864 lines, diff: IDENTICAL; lines mentioning proxy or summ: 0
+binary sizes: main-on 908646880 p4-on 913334960 p4-off 325682568

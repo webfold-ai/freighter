@@ -1,0 +1,20 @@
+# docs/p4-evidence: what each file is, and which binaries it ran on
+
+P4 (proxy cache and admission control, #15) was staged on CT595 several times. The binaries differ, and for one run they cannot be shown to be what they claim to be. This file says which is which.
+
+| File | Binaries it ran on | Provenance |
+| --- | --- | --- |
+| `p4-off.out`, `p4-drive.out` | P4 ON `d84e40b2...`, P4 feature-OFF `007569cb...`, base = main at P1c (`020085da...`) | Built in the ONE checkout `freighter/`, switching branches there (git rewrites a changed file, so cargo rebuilds it). Not exposed to the problem below. They are the receipts of the P4 head BEFORE the review fixes of #15 (no proxy `limits`, no 502 reasons). |
+| `p4-off-b964e72.out`, `p4-drive-b964e72.out` | built from head `b964e72` in a second and third worktree that SHARED one cargo target directory with the first | **POSSIBLY HYBRID BINARIES. Do not cite them.** Workspace members have the same package id in every worktree and cargo's freshness check is by file mtime, so an artifact compiled from another tree can be reused (a later build in the same session failed to resolve exports its own source has: that is the failure). I cannot show these binaries are not hybrids. Kept only as a record of what ran. |
+| `p4-off-clean.out`, `p4-drive-clean.out`, `provenance-p4.txt` | the head that was merged, `096497db` (main `154fd3ff`): P4 ON `009e562769fc619c5fd3bebbf5eb811f48872948cb777e6d1d0791630e086560`, P4 feature-OFF `c371b88f1f64066d6303b7ec53f17bcc0e845b1be027e6bc64f9a4a1f2c058df`, base = main `1b20116` (the squash of #13, before P4) `59427f1359bc56ca537988e474c70a5c2c7ad71934de78a53d66381aadfae2c0` | **Clean.** Every build ran from a clean state: before each build every workspace member's artifacts were deleted from the target directory (third-party registry crates are keyed by version and stay), the target directory was used by that tree only, and the binary was checked for a string only its own tree can carry (`provenance-p4.txt`: the P4 ON binary contains `with NO admission policy` and not `oci_blob_backend`; main contains neither; the OFF binary has no proxy strings). Uploaded binaries were sha256-checked on CT595 against the box builds. |
+| `survivor-rows.out`, `blob-bounds-mutate.out`, `admission-mutate*.out` | not binaries: in-process tests and mutation runs on the build box | They compile from their own worktree sources; their results are as printed. |
+
+## The clean receipts (CT595, 2026-12-06, self-minted auth, every line `oci=on|off storage=fs`, no production step)
+
+- OFF: a 51-request matrix (10 paths x 5 methods + OPTIONS) **identical** on main 1b20116 / P4 flag-off / P4 feature-off, positive control detected; the item-182 proof **PASSED** on both OFF builds.
+- **What "OFF" does and does not mean.** The dependency graph of the feature-OFF build is identical to main's (`cargo tree -e normal`, workspace paths stripped, 864 lines each, no line mentioning proxy or summ). The feature-OFF BINARY is not byte-identical to main's: it carries the two `OciConfig` keys (`proxy_file`, `admission_file`) and their startup refusal (the reviewer measured +4,408 B on deterministic builds; this run did not build main's OFF binary). Behaviour is what the matrix measures.
+- Conformance with policy and limits configured: **74 passed / 0 failed / 5 skipped**.
+- Miss/hit: first pull 8.65 s; second pull 0.33 s with **0 bytes** sent and received on the registry's non-loopback sockets (counters before/after identical: 41,403 sent / 6,253,717 received both times); the cached alpine index digest equals Docker Hub's; after a restart **0 bytes** to or from any peer.
+- Admission: an unlisted repository `403 DENIED` with **0 bytes** outbound; a client write into the proxy namespace `403`; wrong client credential `401`.
+- Secret sampling over the whole run: **94 samples, 0 hits** (7 patterns; positive control 68 hits).
+- Not part of this chain: a hostile upstream over a real network (the fetch bounds are measured in-process, see `blob-bounds-mutate.out`).
