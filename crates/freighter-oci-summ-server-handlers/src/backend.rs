@@ -52,7 +52,7 @@ use summ_registry::{
     CountDelta, CountSubject, Reference as OpsReference, Registry as Ops, RegistryOptions,
     UploadKey,
 };
-use summ_storage::{BlobStore, DigestAlgorithm, UploadId};
+use summ_storage::{BlobBackend, BlobStore, DigestAlgorithm, UploadId};
 use tokio::sync::Notify;
 
 use crate::config::PurgeConfig;
@@ -307,7 +307,7 @@ impl BlobLocks {
 
 pub struct Backend {
     ops: Arc<Ops>,
-    blobs: BlobStore,
+    blobs: Arc<dyn BlobBackend>,
     /// Held across the plan and the apply of a tag mutation. See [`RepoLocks`].
     tags: RepoLocks,
     /// Held from a blob's rename to its metadata commit, and by purge over the
@@ -343,6 +343,18 @@ impl Backend {
     /// retrofit: a populated store with no version marker cannot be told apart
     /// from one written before versioning existed.
     pub fn open(data_dir: &Path, engine: Engine, options: RegistryOptions) -> Result<Self, String> {
+        let blobs: Arc<dyn BlobBackend> = Arc::new(BlobStore::open(data_dir).map_err(|e| format!("opening blob store: {e}"))?);
+        Self::open_with_blobs(data_dir, engine, options, blobs)
+    }
+
+    /// [`Backend::open`] with the blob backend chosen by the caller: the metadata engine still lives under `data_dir`, the blob bytes
+    /// live wherever `blobs` puts them. `open` is this with the local filesystem store rooted at `data_dir`.
+    pub fn open_with_blobs(
+        data_dir: &Path,
+        engine: Engine,
+        options: RegistryOptions,
+        blobs: Arc<dyn BlobBackend>,
+    ) -> Result<Self, String> {
         let meta_dir = data_dir.join("meta");
         std::fs::create_dir_all(&meta_dir).map_err(|e| format!("creating {meta_dir:?}: {e}"))?;
 
@@ -371,7 +383,6 @@ impl Backend {
             ),
         };
 
-        let blobs = BlobStore::open(data_dir).map_err(|e| format!("opening blob store: {e}"))?;
         Ok(Backend {
             ops: Arc::new(Ops::with_options(engine, options)),
             blobs,

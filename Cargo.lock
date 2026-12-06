@@ -2149,6 +2149,7 @@ dependencies = [
 name = "freighter-oci-summ-storage"
 version = "0.1.1"
 dependencies = [
+ "async-trait",
  "bytes",
  "freighter-oci-summ-core",
  "futures-core",
@@ -2209,8 +2210,10 @@ dependencies = [
  "freighter-auth",
  "freighter-client",
  "freighter-fs-index",
+ "freighter-oci-summ-core",
  "freighter-oci-summ-registry",
  "freighter-oci-summ-server-handlers",
+ "freighter-oci-summ-storage",
  "freighter-oci-sync",
  "freighter-pg-index",
  "freighter-storage",
