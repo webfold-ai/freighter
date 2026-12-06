@@ -1,5 +1,5 @@
 #!/bin/bash
-# P4: the cargo behaviour with the OCI flag OFF (and with the feature compiled OUT) is byte-identical to merged main (P1c, ef5d80d).
+# P4: the cargo behaviour with the OCI flag OFF (and with the feature compiled OUT) answers a 51-request matrix identically to main (the dependency graph is identical; the binary is not: it carries the two new config keys).
 # Runs on the staging host as root. RECORD OF WHAT RAN (names this host's layout). Self-minted auth only.
 #  1. a 51-request route matrix (10 paths x 5 methods + OPTIONS) sent to three binaries, one at a time: merged main (feature oci, flag off), P4 (feature oci, flag off),
 #     P4 built WITHOUT the feature; each response is reduced to "status length sha256(body)" and the three lists are compared line by line.

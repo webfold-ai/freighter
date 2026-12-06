@@ -1,0 +1,14 @@
+df box: 38650 MB free
+baseline (unmutated) must be GREEN:
+  green: cargo +1.99.0 test -p freighter-oci-proxy --lib -j2
+  green: cargo +1.99.0 test -p freighter-server --features oci-test-engine --test oci_proxy -j2 -- --test-threads=1
+MUTANT blob-get-without-the-admission-check: GREEN -> the tests do NOT catch it
+MUTANT blob-get-admitted-only-when-a-range-window-is-given: GREEN -> the tests do NOT catch it
+MUTANT blob-head-without-the-admission-check: RED as required (rc=101; a_denied_repository_is_refused_on_every_read_path_and_the_proxy_namespace_on_every_write,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.13s,)
+MUTANT manifest-head-without-the-repository-check: RED as required (rc=101; a_denied_repository_is_refused_on_every_read_path_and_the_proxy_namespace_on_every_write,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.13s,)
+MUTANT manifest-head-without-the-digest-check: RED as required (rc=101; a_manifest_head_is_decided_on_the_pinned_digest_by_tag_and_by_digest,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.08s,)
+MUTANT referrers-without-the-admission-check: RED as required (rc=101; a_denied_repository_is_refused_on_every_read_path_and_the_proxy_namespace_on_every_write,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.11s,)
+MUTANT put-blob-writable-in-the-proxy-namespace: RED as required (rc=101; a_denied_repository_is_refused_on_every_read_path_and_the_proxy_namespace_on_every_write,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.14s,)
+MUTANT upstream-text-leaks-into-the-502: RED as required (rc=101; a_failing_upstream_leaks_nothing_of_itself_into_the_502,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.08s,)
+mutants: 8, selftest failures: 2
+df box: 38650 MB free; done 12:57:47

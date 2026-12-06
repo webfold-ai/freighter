@@ -71,3 +71,12 @@ limits:
   `502` whose message is one of these texts (never the upstream's words, its address or a credential; those go to the server log): "the blob is larger than limits.max_blob_bytes", "the upstream blob does not
   carry the size its descriptor declares", "the upstream stalled for longer than limits.idle_timeout_secs", "the upstream blob did not arrive within limits.blob_deadline_secs", "the upstream did not answer in
   time", "the upstream blob does not hash to the digest requested", "the upstream refused or failed the blob request". The same URL asked again is a fresh fetch.
+
+## Read this before you turn the proxy on (review of #15)
+
+- **A proxy file with NO admission file starts with no admission at all**: every authenticated client can pull any repository under the proxy prefixes through to the configured upstreams. The registry logs a WARNING at startup when that is the configuration. Name an `admission_file` unless an open pull-through for every credential is what you want.
+- **Allowed-but-unknown answers 404, not-listed answers 403**: a client can learn the allow-list one repository name at a time (a name the list allows and the upstream or cache lacks is `404`, a name it does not allow is `403`). That is inherent to deciding by repository name; the list is not a secret from an authenticated client.
+- **A pinned-digest rule denies only AFTER the fetch**: the upstream is asked for the manifest and the manifest is stored first (bounded by the 4 MiB manifest cap; the cache has no eviction), then the digest is checked. A blob of the unpinned image can still be fetched by digest from the pinned repository: the pin is on manifests, not on blob digests.
+- **`max_blob_bytes` defaults to 16 GiB.** With no cached manifest naming a blob, only that cap bounds it, per digest, into a store with no eviction: for an upstream you do not trust, set a smaller value.
+- **Manifest requests** have the total deadline (`blob_deadline_secs`, default 3600 s) but no idle timeout of their own.
+- **Open follow-ups, not fixed here:** the per-object lock table is never pruned; a manifest stall holds other requests for the same object up to the deadline (the lock is held across the fetch); an upstream failure is answered with the OCI code `UNSUPPORTED` and status `502` (the spec has no code that reads as "temporarily unavailable"; clients should go by the status).

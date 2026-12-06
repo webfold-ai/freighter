@@ -382,6 +382,9 @@ pub fn guard(inner: Arc<dyn Registry>, cache: Option<Arc<dyn Registry>>, config:
     if !config.upstreams.is_empty() && cache.is_none() {
         return Err("a proxy cache is configured but no cache store was opened".to_owned());
     }
+    if !config.upstreams.is_empty() && config.policy.is_none() {
+        tracing::warn!("proxy cache is configured with NO admission policy (service.oci.admission_file): every authenticated client can pull any repository under the proxy prefixes through to the upstreams");
+    }
     Ok(Arc::new(Guard { inner, cache, policy: config.policy, upstreams: config.upstreams, limits: config.limits, flights: Mutex::new(HashMap::new()) }))
 }
 

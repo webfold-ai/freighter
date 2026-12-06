@@ -94,6 +94,8 @@ enum BlobMode {
     Drip,
     /// Silence for 20 s before the response head.
     Hang,
+    /// A 500 whose body and headers carry the upstream's own text (a marker, an internal path).
+    Refuse,
 }
 
 #[derive(Clone, Default)]
@@ -215,6 +217,11 @@ async fn misbehave(mode: BlobMode, digest: &str, bytes: Vec<u8>) -> Response<Bod
             let len = bytes.len();
             head(Some(len)).body(Body::from(bytes)).unwrap()
         }
+        BlobMode::Refuse => Response::builder()
+            .status(StatusCode::INTERNAL_SERVER_ERROR)
+            .header("x-upstream-secret", "UPSTREAM-LEAK-MARKER")
+            .body(Body::from("UPSTREAM-LEAK-MARKER internal error in /srv/secret/registry.go"))
+            .unwrap(),
         BlobMode::Normal => unreachable!("served by the caller"),
     }
 }
@@ -831,4 +838,151 @@ async fn an_upstream_that_never_delivers_a_manifest_is_cut_at_the_deadline() {
     assert_eq!(status, StatusCode::BAD_GATEWAY, "{}", text(&body));
     assert!(took < std::time::Duration::from_secs(8), "cut after {took:?}, not after the upstream's own 20 s");
     assert!(text(&body).contains("manifest"), "{}", text(&body));
+}
+
+// ------------------------------------------------------------------------------------------------------ review of #15: admission on every path, nothing of the upstream in a 502
+
+/// A denied repository is refused on EVERY read path, a write by `put_blob` into the proxy namespace is refused, and none of it costs an upstream request.
+/// One table, so that dropping the admission check from any one operation turns a row red (the reviewer's 16 admission mutants: 7 had survived).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_denied_repository_is_refused_on_every_read_path_and_the_proxy_namespace_on_every_write() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (secret, other) = (image("secret"), image("elsewhere"));
+    seed_mock(&mock, &secret, &config_bytes("secret"), Some("v1"));
+    let url = start_mock(&mock).await;
+    // only proxy/hub/lib/allowed is listed: proxy/hub/lib/secret (a proxy repository) and other/app (the main store) are denied
+    let policy = "rules:\n  - name: allowed-proxy\n    repos: [\"proxy/hub/lib/allowed\"]\n  - name: mirrors\n    repos: [\"mirror/*\"]\n";
+    let app = router_over(data.path(), cfg.path(), Some(&proxy_yaml(&url, "")), Some(policy));
+    push_image(&app, "other/app", &other, &config_bytes("elsewhere"), "v1").await;
+    let before = mock.requests();
+    let mut rows = 0;
+    for (repo, img) in [("proxy/hub/lib/secret", &secret), ("other/app", &other)] {
+        let blob = format!("/v2/{repo}/blobs/{}", img.layer_digest);
+        let reads: Vec<(Method, String, Vec<(&str, &str)>, &str)> = vec![
+            (Method::GET, blob.clone(), vec![], "GET blob"),
+            (Method::GET, blob.clone(), vec![("range", "bytes=0-99")], "GET blob with a Range"),
+            (Method::HEAD, blob.clone(), vec![], "HEAD blob"),
+            (Method::GET, format!("/v2/{repo}/manifests/v1"), vec![], "GET manifest by tag"),
+            (Method::HEAD, format!("/v2/{repo}/manifests/v1"), vec![], "HEAD manifest by tag"),
+            (Method::GET, format!("/v2/{repo}/manifests/{}", img.manifest_digest), vec![], "GET manifest by digest"),
+            (Method::HEAD, format!("/v2/{repo}/manifests/{}", img.manifest_digest), vec![], "HEAD manifest by digest"),
+            (Method::GET, format!("/v2/{repo}/tags/list"), vec![], "tags/list"),
+            (Method::GET, format!("/v2/{repo}/referrers/{}", img.manifest_digest), vec![], "referrers"),
+        ];
+        for (method, uri, headers, what) in reads {
+            let auth = format!("Basic {}", STANDARD.encode(format!("ci:{TOKEN}")));
+            let mut b = Request::builder().method(method).uri(&uri).header(header::AUTHORIZATION, auth);
+            for (k, v) in headers {
+                b = b.header(k, v);
+            }
+            let response = app.clone().oneshot(b.body(Body::empty()).unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{repo}: {what} ({uri})");
+            rows += 1;
+        }
+    }
+    assert_eq!(mock.requests(), before, "a denied repository costs no upstream request: {:?}", mock.paths());
+    // a write into the proxy namespace: the monolithic push (put_blob), a session, a mount INTO it, a manifest, a delete
+    let allowed = "proxy/hub/lib/allowed";
+    let bytes = b"written into the cache".to_vec();
+    let writes: Vec<(Method, String, Vec<u8>, &str)> = vec![
+        (Method::POST, format!("/v2/{allowed}/blobs/uploads/?digest={}", sha(&bytes)), bytes.clone(), "monolithic push (put_blob)"),
+        (Method::POST, format!("/v2/{allowed}/blobs/uploads/"), vec![], "upload session"),
+        (Method::POST, format!("/v2/{allowed}/blobs/uploads/?mount={}&from=other/app", other.layer_digest), vec![], "mount into it"),
+        (Method::PUT, format!("/v2/{allowed}/manifests/evil"), other.manifest.clone(), "manifest push"),
+        (Method::DELETE, format!("/v2/{allowed}/blobs/{}", other.layer_digest), vec![], "blob delete"),
+    ];
+    for (method, uri, body, what) in writes {
+        let (status, _h, text) = send(&app, method, &uri, body, Some("application/octet-stream")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{what}: {}", String::from_utf8_lossy(&text));
+        rows += 1;
+    }
+    println!("[oci=on storage=fs, proxy+admission] {rows} rows: 9 read paths x 2 denied repositories and 5 writes into the proxy namespace all 403, 0 upstream requests");
+}
+
+/// A pinned-digest rule decides on the RESOLVED digest, also for a HEAD of the manifest by tag and by digest.
+#[tokio::test(flavor = "current_thread")]
+async fn a_manifest_head_is_decided_on_the_pinned_digest_by_tag_and_by_digest() {
+    let (data, cfg) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (pinned, newer) = (image("hpinned"), image("hnewer"));
+    let policy = format!("rules:\n  - name: web-pin\n    repos: [\"apps/web\"]\n    digests: [\"{}\"]\n", pinned.manifest_digest);
+    let app = router_over(data.path(), cfg.path(), None, Some(&policy));
+    push_image(&app, "apps/web", &pinned, &config_bytes("hpinned"), "stable").await;
+    push_image(&app, "apps/web", &newer, &config_bytes("hnewer"), "latest").await;
+    for uri in ["/v2/apps/web/manifests/stable".to_owned(), format!("/v2/apps/web/manifests/{}", pinned.manifest_digest)] {
+        assert_eq!(send(&app, Method::HEAD, &uri, vec![], None).await.0, StatusCode::OK, "HEAD {uri}");
+    }
+    for uri in ["/v2/apps/web/manifests/latest".to_owned(), format!("/v2/apps/web/manifests/{}", newer.manifest_digest)] {
+        assert_eq!(send(&app, Method::HEAD, &uri, vec![], None).await.0, StatusCode::FORBIDDEN, "HEAD {uri}");
+    }
+}
+
+/// A 502 carries one of the registry's own texts and nothing of the upstream: not its body, its headers, an internal path, its address or the credential the cache sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failing_upstream_leaks_nothing_of_itself_into_the_502() {
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let img = image("leak");
+    seed_mock(&mock, &img, &config_bytes("leak"), Some("v1"));
+    let url = start_mock(&mock).await;
+    mock.state.lock().unwrap().require_basic = Some("svc-user:UPSTREAM-PASSWORD-123".to_owned());
+    let cred = secret_file(cfg.path(), "up.cred", "svc-user:UPSTREAM-PASSWORD-123");
+    let app = router_over(data.path(), cfg.path(), Some(&proxy_yaml(&url, &format!("    credential_file: {}\n    auth: basic\n", cred.display()))), None);
+    assert_eq!(get(&app, "/v2/proxy/hub/lib/app/manifests/v1").await.0, StatusCode::OK, "control: the credential works");
+    let check = |what: &str, status: StatusCode, headers: &axum::http::HeaderMap, body: &[u8]| {
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{what}: {}", text(body));
+        let everything = format!("{} {:?}", String::from_utf8_lossy(body), headers);
+        for forbidden in ["UPSTREAM-LEAK-MARKER", "/srv/secret", "UPSTREAM-PASSWORD-123", "svc-user", url.as_str(), "127.0.0.1", "internal error in"] {
+            assert!(!everything.contains(forbidden), "{what}: the client-visible 502 contains {forbidden:?}: {everything}");
+        }
+    };
+    misbehaving(&mock, BlobMode::Refuse, &img.layer_digest);
+    let (status, headers, body) = get(&app, &format!("/v2/proxy/hub/lib/app/blobs/{}", img.layer_digest)).await;
+    check("blob refused by the upstream", status, &headers, &body);
+    mock.down.store(true, Ordering::SeqCst);
+    let (status, headers, body) = get(&app, "/v2/proxy/hub/lib/app/manifests/v9").await;
+    check("manifest while the upstream answers 503", status, &headers, &body);
+    println!("[oci=on storage=fs, proxy] failing upstream: blob 502 {:?}, manifest 502 {:?}; no upstream text, address or credential in either", text(&body), text(&body));
+}
+
+/// The guard's own methods, called straight on the registry trait with no HTTP handler in front: a repository the policy does not list is `Denied` by EVERY
+/// operation, whatever order a handler happens to call them in. (Over HTTP a blob GET is also stopped by the `stat_blob` the handler asks first, so a missing
+/// check in `get_blob` alone is invisible there: the reviewer's mutants of exactly that kind had survived.)
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_operation_of_the_guard_denies_a_repository_the_policy_does_not_list() {
+    use summ_server::range::ByteRange;
+    use summ_server::reference::parse_reference;
+    use summ_server::seam::{OpsError, Registry, UploadBody};
+    let (mock, data, cfg) = (Mock::default(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let img = image("direct");
+    seed_mock(&mock, &img, &config_bytes("direct"), Some("v1"));
+    let url = start_mock(&mock).await;
+    let proxy_file = file(cfg.path(), "proxy.yaml", &proxy_yaml(&url, ""));
+    let admission_file = file(cfg.path(), "admission.yaml", "rules:\n  - name: allowed\n    repos: [\"proxy/hub/lib/allowed\", \"mirror/*\"]\n");
+    let guard_config = GuardConfig::load(Some(&proxy_file), Some(&admission_file)).unwrap_or_else(|e| panic!("{e}"));
+    let backend = Backend::open(&data.path().join("main"), Engine::Redb, summ_registry::RegistryOptions::default()).expect("open registry");
+    let cache = Backend::open(&data.path().join("cache"), Engine::Redb, summ_registry::RegistryOptions { validate_references: false, ..summ_registry::RegistryOptions::default() }).expect("open cache");
+    let registry = guard(Arc::new(backend), Some(Arc::new(cache)), guard_config).expect("guard");
+    let (blob, manifest): (summ_core::Digest, summ_core::Digest) = (img.layer_digest.parse().unwrap(), img.manifest_digest.parse().unwrap());
+    let tag = parse_reference("v1").unwrap();
+    let by_digest = parse_reference(&img.manifest_digest).unwrap();
+    for name in ["proxy/hub/lib/secret", "other/app"] {
+        let denied = |what: &str, outcome: Result<(), OpsError>| {
+            assert!(matches!(outcome, Err(OpsError::Denied { .. })), "{name}: {what} must be Denied, got {outcome:?}");
+        };
+        denied("get_blob", registry.get_blob(name, &blob, None).await.map(|_| ()));
+        denied("get_blob with a window", registry.get_blob(name, &blob, Some(ByteRange { start: 0, end: 9 })).await.map(|_| ()));
+        denied("stat_blob", registry.stat_blob(name, &blob).await.map(|_| ()));
+        denied("stat_manifest by tag", registry.stat_manifest(name, &tag).await.map(|_| ()));
+        denied("stat_manifest by digest", registry.stat_manifest(name, &by_digest).await.map(|_| ()));
+        denied("get_manifest by tag", registry.get_manifest(name, &tag).await.map(|_| ()));
+        denied("get_manifest by digest", registry.get_manifest(name, &by_digest).await.map(|_| ()));
+        denied("tags", registry.tags(name, None, 10).await.map(|_| ()));
+        denied("referrers", registry.referrers(name, &manifest, None, None, 10).await.map(|_| ()));
+    }
+    // a write by put_blob into a proxy repository, listed or not
+    for name in ["proxy/hub/lib/allowed", "proxy/hub/lib/secret"] {
+        let body = UploadBody { body: Body::from("x"), declared: None, limit: None };
+        let outcome = registry.put_blob(name, &blob, body).await;
+        assert!(matches!(outcome, Err(OpsError::Denied { .. })), "{name}: put_blob into the proxy namespace must be Denied, got {outcome:?}");
+    }
+    assert_eq!(mock.requests(), 0, "none of it reached the upstream");
 }

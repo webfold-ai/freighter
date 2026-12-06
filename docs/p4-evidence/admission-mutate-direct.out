@@ -1,0 +1,8 @@
+df box: 39462 MB free
+baseline (unmutated) must be GREEN:
+  green: cargo +1.99.0 test -p freighter-oci-proxy --lib -j2
+  green: cargo +1.99.0 test -p freighter-server --features oci-test-engine --test oci_proxy -j2 -- --test-threads=1
+MUTANT blob-get-without-the-admission-check: RED as required (rc=101; every_operation_of_the_guard_denies_a_repository_the_policy_does_not_list,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.11s,)
+MUTANT blob-get-admitted-only-when-a-range-window-is-given: RED as required (rc=101; every_operation_of_the_guard_denies_a_repository_the_policy_does_not_list,result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.10s,)
+mutants: 2, selftest failures: 0
+df box: 39409 MB free; done 12:59:56
