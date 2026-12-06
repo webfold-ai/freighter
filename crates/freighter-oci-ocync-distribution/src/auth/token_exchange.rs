@@ -291,6 +291,15 @@ fn validate_realm_url(realm: &reqwest::Url, registry_base: &reqwest::Url) -> Res
     // credentials to an unrelated domain.
     validate_domain_binding(realm, registry_base, registry_str)?;
 
+    // Layer 5: a registry named by address, or on loopback, is bound by PORT as well as host: a realm on another port of the same address is another
+    // service. (Freighter addition.)
+    if (realm.host().and_then(|h| address(&h)).is_some() || is_loopback(registry_base)) && realm.port_or_known_default() != registry_base.port_or_known_default() {
+        return Err(realm_err(
+            registry_str,
+            format!("realm URL '{realm}' is on a different port than the registry"),
+        ));
+    }
+
     Ok(())
 }
 
@@ -1222,11 +1231,17 @@ mod tests {
                 "https://registry.example.com",
                 Verdict::Rejected("userinfo"),
             ),
-            // allows a public IPv6 realm, which no denylist entry matches
+            // allows a public IPv6 realm on the registry's own address AND port, which no denylist entry matches.
+            // (Freighter: upstream allowed the realm on another port of the same address, here :443 for :5000; it is refused now, see Layer 5)
+            (
+                "https://[2001:db8::1]:5000/token",
+                "https://[2001:db8::1]:5000",
+                Verdict::Allowed,
+            ),
             (
                 "https://[2001:db8::1]/token",
                 "https://[2001:db8::1]:5000",
-                Verdict::Allowed,
+                Verdict::Rejected("different port"),
             ),
             // a registry known by name may not send credentials to an IP,
             // nor an IP registry to a name or another address
@@ -1263,19 +1278,19 @@ mod tests {
             ),
             // allows a loopback realm for `localhost.`
             (
-                "http://127.0.0.1:9999/token",
+                "http://127.0.0.1:5000/token",
                 "http://localhost.:5000",
                 Verdict::Allowed,
             ),
-            // allows another port on the registry's own address
+            // (Freighter: another port on the registry's own address is another service; upstream allowed it, it is refused now, see Layer 5)
             (
                 "https://192.168.1.50:5001/token",
                 "https://192.168.1.50:5000",
-                Verdict::Allowed,
+                Verdict::Rejected("different port"),
             ),
             // allows a loopback realm for a localhost registry
             (
-                "http://127.0.0.1:9999/token",
+                "http://127.0.0.1:5000/token",
                 "http://localhost:5000",
                 Verdict::Allowed,
             ),
@@ -1360,13 +1375,13 @@ mod tests {
             ),
             // allows loopback when registry is loopback
             (
-                "http://127.0.0.1:9999/token",
+                "http://127.0.0.1:5000/token",
                 "http://127.0.0.1:5000",
                 Verdict::Allowed,
             ),
             // allows an IPv4-mapped loopback realm for a registry on this host
             (
-                "http://[::ffff:127.0.0.1]:9999/token",
+                "http://[::ffff:127.0.0.1]:5000/token",
                 "http://[::ffff:127.0.0.1]:5000",
                 Verdict::Allowed,
             ),
@@ -1384,7 +1399,7 @@ mod tests {
             ),
             // allows localhost when registry is localhost
             (
-                "http://localhost:9999/token",
+                "http://localhost:5000/token",
                 "http://localhost:5000",
                 Verdict::Allowed,
             ),
@@ -1632,5 +1647,22 @@ mod tests {
             token.unwrap();
             assert_eq!(cache.get().await.is_some(), !from_cache, "{from_cache}");
         }
+    }
+}
+
+#[cfg(test)]
+mod port_binding_tests {
+    use super::validate_realm_url;
+
+    fn realm(realm: &str, registry: &str) -> bool {
+        validate_realm_url(&reqwest::Url::parse(realm).unwrap(), &reqwest::Url::parse(registry).unwrap()).is_ok()
+    }
+
+    #[test]
+    fn a_loopback_or_address_registry_binds_its_realm_by_port_too() {
+        assert!(realm("http://127.0.0.1:5000/token", "http://127.0.0.1:5000"));
+        assert!(!realm("http://127.0.0.1:6000/token", "http://127.0.0.1:5000"), "another loopback port is another service");
+        assert!(!realm("http://localhost:6000/token", "http://localhost:5000"));
+        assert!(realm("https://auth.docker.io/token", "https://registry-1.docker.io"), "named registries keep binding by domain");
     }
 }

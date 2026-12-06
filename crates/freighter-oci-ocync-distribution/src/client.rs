@@ -20,6 +20,42 @@ use crate::spec::{RegistryAuthority, RepositoryName};
 const DEFAULT_MAX_CONCURRENT_REQUESTS: NonZeroUsize = NonZeroUsize::new(50).unwrap();
 const USER_AGENT_VALUE: &str = concat!("ocync/", env!("CARGO_PKG_VERSION"));
 
+/// Whether `host` names this machine or a private network: `localhost`, a loopback, private (RFC 1918, unique-local), link-local, carrier-grade
+/// NAT, unspecified or broadcast address. A name other than `localhost` is not resolved here, so a public name that resolves to a private address
+/// is not caught (a stated limit). (Freighter addition.)
+pub(crate) fn non_public_host(host: &url::Host<&str>) -> bool {
+    fn v4(ip: std::net::Ipv4Addr) -> bool {
+        let o = ip.octets();
+        ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast() || (o[0] == 100 && (64..128).contains(&o[1]))
+    }
+    match host {
+        url::Host::Domain(d) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            d == "localhost" || d.ends_with(".localhost")
+        }
+        url::Host::Ipv4(ip) => v4(*ip),
+        url::Host::Ipv6(ip) => {
+            ip.to_ipv4_mapped().map_or_else(
+                || ip.is_loopback() || ip.is_unspecified() || (ip.segments()[0] & 0xfe00) == 0xfc00 || (ip.segments()[0] & 0xffc0) == 0xfe80,
+                v4,
+            )
+        }
+    }
+}
+
+/// The redirect policy of the registry clients: at most 10 hops, and none to a non-public address unless the registry is itself non-public.
+fn redirect_policy(registry_is_non_public: bool) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("too many redirects");
+        }
+        if !registry_is_non_public && attempt.url().host().is_some_and(|h| non_public_host(&h)) {
+            return attempt.error("a redirect to a non-public address was refused");
+        }
+        attempt.follow()
+    })
+}
+
 /// Build a no-redirect HTTP client for token-bearing requests.
 ///
 /// Following a redirect would forward credentials (realm auth headers, ACR
@@ -228,8 +264,11 @@ impl RegistryClientBuilder {
     pub fn build(self) -> Result<RegistryClient, Error> {
         crate::install_crypto_provider();
         let authority = authority_of(&self.url)?;
+        // A redirect from a public registry to a non-public address (loopback, private, link-local) is refused: a source must not be able to point this
+        // client at the machine's own network. A registry that is itself non-public (a test or internal registry) may redirect within it.
+        let registry_is_non_public = self.url.host().is_some_and(|h| non_public_host(&h));
         let base_builder = || {
-            let mut builder = reqwest::Client::builder().user_agent(USER_AGENT_VALUE);
+            let mut builder = reqwest::Client::builder().user_agent(USER_AGENT_VALUE).redirect(redirect_policy(registry_is_non_public));
             for (host, addr) in &self.dns_overrides {
                 builder = builder.resolve(host, *addr);
             }
@@ -1110,5 +1149,59 @@ mod tests {
             limit_after < limit_before,
             "AIMD window should shrink after 429: before={limit_before}, after={limit_after}",
         );
+    }
+}
+
+#[cfg(test)]
+mod redirect_tests {
+    use super::non_public_host;
+
+    fn non_public(host: &str) -> bool {
+        let url = url::Url::parse(&format!("https://{host}/")).unwrap();
+        non_public_host(&url.host().unwrap())
+    }
+
+    #[test]
+    fn redirect_targets_on_this_machine_or_a_private_network_are_non_public() {
+        for host in [
+            "localhost", "LOCALHOST", "sub.localhost", "127.0.0.1", "127.9.9.9", "[::1]", "10.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.1.1",
+            "169.254.169.254", "100.64.0.1", "100.127.255.255", "0.0.0.0", "[::]", "[fe80::1]", "[fd00:ec2::254]", "[fc00::1]", "[::ffff:127.0.0.1]",
+            "[::ffff:10.1.2.3]",
+        ] {
+            assert!(non_public(host), "{host} must be non-public");
+        }
+        for host in ["registry-1.docker.io", "ghcr.io", "8.8.8.8", "172.32.0.1", "100.128.0.1", "[2606:4700::1111]", "localhost.example.com"] {
+            assert!(!non_public(host), "{host} must be public");
+        }
+    }
+}
+
+#[cfg(test)]
+mod redirect_policy_tests {
+    use super::redirect_policy;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    /// A (redirects to B) and B (answers 200), both on loopback. `registry_is_non_public` says whether the registry the client talks to is itself on a
+    /// private address: when it is not, a redirect to a loopback address is refused and B never sees a request.
+    async fn run(registry_is_non_public: bool) -> (Result<u16, String>, usize) {
+        let (a, b) = (MockServer::start().await, MockServer::start().await);
+        Mock::given(any()).respond_with(ResponseTemplate::new(200)).mount(&b).await;
+        Mock::given(any()).respond_with(ResponseTemplate::new(302).insert_header("location", format!("{}/secret", b.uri()).as_str())).mount(&a).await;
+        let client = reqwest::Client::builder().redirect(redirect_policy(registry_is_non_public)).build().unwrap();
+        let outcome = client.get(format!("{}/start", a.uri())).send().await.map(|r| r.status().as_u16()).map_err(|e| e.to_string());
+        (outcome, b.received_requests().await.unwrap().len())
+    }
+
+    #[tokio::test]
+    async fn a_public_registry_may_not_redirect_the_client_to_a_loopback_address() {
+        crate::install_crypto_provider();
+        let (outcome, hits) = run(false).await;
+        assert!(outcome.is_err(), "the redirect to loopback must be refused: {outcome:?}");
+        assert_eq!(hits, 0, "the loopback target was never contacted");
+        // a registry that is itself non-public may redirect within its network
+        let (outcome, hits) = run(true).await;
+        assert_eq!(outcome, Ok(200));
+        assert_eq!(hits, 1);
     }
 }
