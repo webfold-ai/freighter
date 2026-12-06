@@ -1,0 +1,52 @@
+=== host freighter: P4 binary sha256 d84e40b2f0c3287bc612fc7b68f3f63457ad80a6ac316839c8e5a4380a5f898e
+    [df -m /: 19721 MB free]
+=== sampler positive control (expect hits well above 0): samples=17 hits=68 journal_hits=0 patterns=2 cmdline=all-processes environ_unreadable_at_end=0/24
+=== bring-up [oci=on storage=fs], proxy cache for proxy/hub (Docker Hub, library namespace) and proxy/k8s, admission allow-list
+    up [oci=on storage=fs]: mint http=200 conformance-token mint http=200 pid=316387 exe=/opt/freighter/releases/p4-proxy/freighter oci_enabled=oci_enabled=true; admission control and proxy cache policy={"admission": "on, 3 rule(s), default Deny", "proxy": "on, 2 upstream(s): proxy/hub, proxy/k8s"}
+=== A. miss then hit: alpine:3.20 and busybox:1.36 from Docker Hub, pause:3.10 from registry.k8s.io [oci=on storage=fs]
+    upstream digests now: alpine:3.20=sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc busybox:1.36=sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+--- first pull (misses: each object is fetched from the upstream, digest-checked, stored, served)
+    [first] proxy/hub/alpine:3.20 -> index/manifest digest sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc; blobs verified=2 failed=0
+    [first] proxy/hub/busybox:1.36 -> index/manifest digest sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662; blobs verified=2 failed=0
+    [first] proxy/k8s/pause:3.10 -> index/manifest digest sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a; blobs verified=2 failed=0
+    [first-pull] bytes on the registry's non-loopback sockets: before=0 sent, 0 received after=41358 sent, 6253845 received
+    [first-pull] outbound peers of the registry during the phase (ip:port, samples): 100.25.76.100:443(109) 3.213.195.155:443(95) 54.205.204.0:443(78) 34.96.108.209:443(75) 13.224.181.81:443(68) 192.178.226.82:443(28) 172.64.144.78:443(4) 104.18.43.178:443(4) total_samples=464
+    first pulls took 7.49 s
+    cached alpine:3.20 index digest at our registry: sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc (Docker Hub says sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc) => EQUAL
+--- second pull (hits: nothing may go outbound)
+    [second] proxy/hub/alpine:3.20 -> index/manifest digest sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc; blobs verified=2 failed=0
+    [second] proxy/hub/busybox:1.36 -> index/manifest digest sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662; blobs verified=2 failed=0
+    [second] proxy/k8s/pause:3.10 -> index/manifest digest sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a; blobs verified=2 failed=0
+    [second-pull] bytes on the registry's non-loopback sockets: before=41358 sent, 6253845 received after=41358 sent, 6253845 received
+    [second-pull] outbound peers of the registry during the phase (ip:port, samples): 34.96.108.209:443(6) 54.205.204.0:443(2) 3.213.195.155:443(2) 192.178.226.82:443(2) 151.101.193.91:443(2) 13.224.181.81:443(2) 100.25.76.100:443(2) total_samples=18
+    second pulls took 0.18 s
+=== B. restart durability: the cache is in our store [oci=on storage=fs]
+    [restart] proxy/hub/alpine:3.20 -> index/manifest digest sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc; blobs verified=2 failed=0
+    [restart] proxy/k8s/pause:3.10 -> index/manifest digest sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a; blobs verified=2 failed=0
+    [after-restart] bytes on the registry's non-loopback sockets: before=0 sent, 0 received after=0 sent, 0 received
+    [after-restart] outbound peers of the registry during the phase (ip:port, samples): total_samples=0
+=== C. admission control [oci=on storage=fs]
+    denied repository proxy/hub/secret-image: http 403 body: {"errors":[{"code":"DENIED","message":"admission: repository \"proxy/hub/secret-image\" is not in the allow-list (no rule matches it)"}]}
+    (a second denied repository, status HTTP/1.1 403 Forbidden)
+    [denied-repo] bytes on the registry's non-loopback sockets: before=0 sent, 0 received after=0 sent, 0 received
+    [denied-repo] outbound peers of the registry during the phase (ip:port, samples): total_samples=0
+    allowed repository tags/list: http 200
+    denied repository tags/list: http 403
+    a client write into the proxy namespace: http 403 {"errors":[{"code":"DENIED","message":"proxy: repository \"proxy/hub/alpine\" is a read-only pull-through cache; it cannot be written"}]}
+    wrong client credential: http 401 (want 401)
+    hostile request /v2/proxy/hub/../x/manifests/1: http 400
+    hostile request /v2/proxy/hub/Alpine/manifests/1: http 400
+    hostile request /v2/proxy/hub//alpine/manifests/1: http 404
+    hostile request /v2/proxy/hub/alpine/manifests/sha256:zz: http 400
+=== D. conformance (P1c profile, as-is credential) with proxy and admission configured (the policy allows conformance/*) [oci=on storage=fs]
+[p4 proxy+admission oci=on storage=fs] runner exit=0
+[p4 proxy+admission oci=on storage=fs] Ran 74 of 79 Specs in 0.465 seconds
+[p4 proxy+admission oci=on storage=fs] SUCCESS! -- 74 Passed | 0 Failed | 0 Pending | 5 Skipped
+[p4 proxy+admission oci=on storage=fs] junit: <testsuites tests="80" disabled="5" errors="0" failures="0" time="0.465190156"
+[p4 proxy+admission oci=on storage=fs] failed or errored specs (first 25):
+[p4 proxy+admission oci=on storage=fs] skipped specs:
+=== secret sampling over the whole run: samples=72 hits=0 journal_hits=0 patterns=7 cmdline=all-processes environ_unreadable_at_end=0/19
+    [df -m /: 19565 MB free]
+    restored to the module package with placeholder config: active, production active
+reports: 29361 bytes
+P4-DONE

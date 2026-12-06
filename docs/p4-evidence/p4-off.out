@@ -1,0 +1,54 @@
+=== host freighter: base (merged main, feature oci, flag off) 020085dacd02f006...; P4 feature oci, flag off d84e40b2f0c3287b...; P4 feature compiled out 007569cbb8fccae8...
+=== matrix against base
+    up: p1c-merged mint http=200 pid=306280 exe=/opt/freighter/releases/p1c-merged/freighter oci_enabled=oci_enabled=false
+    requests sent: 51
+    restored to the module package: active, production active
+=== matrix against p4-oci-flag-off
+    up: p4-proxy mint http=200 pid=306844 exe=/opt/freighter/releases/p4-proxy/freighter oci_enabled=oci_enabled=false
+    requests sent: 51
+    restored to the module package: active, production active
+=== matrix against p4-feature-off
+    up: p4-off mint http=200 pid=307406 exe=/opt/freighter/releases/p4-off/freighter oci_enabled=oci_enabled=false
+    requests sent: 51
+    restored to the module package: active, production active
+=== comparison (the status code, the byte count and the body hash of every response)
+    base vs p4-oci-flag-off: IDENTICAL over 51 requests
+    base vs p4-feature-off: IDENTICAL over 51 requests
+    status histogram (base):       4 200      27 404      18 405       2 415 
+    positive control of the comparison: a one-byte change in a copy is reported: detected
+=== item-182 cargo proof with the P4 binaries
+=== proof, feature oci compiled in, service.oci.enabled=false [oci=off storage=fs]
+[oci=off storage=fs] PASS  healthcheck 200 on both
+[oci=off storage=fs] PASS  registration closed
+[oci=off storage=fs] PASS  publish 1.74119.0 with the staging token
+[oci=off storage=fs] PASS  publish with the production-environment token refused (401)
+[oci=off storage=fs] PASS  cargo fetch resolved and downloaded 1.74119.0
+[oci=off storage=fs] PASS  direct download: 200 804B
+[oci=off storage=fs] PASS  staging token on the production-configuration index: 401
+[oci=off storage=fs] PASS  production token on the staging index: 401
+[oci=off storage=fs] PASS  production token on a staging download: 401
+[oci=off storage=fs] PASS  no token: 401
+[oci=off storage=fs] PASS  download after registry restart: 200 804B
+[oci=off storage=fs] PASS  download after backend+registry restart: 200 804B
+[oci=off storage=fs] PASS  download on the previous binary: 200 804B
+[oci=off storage=fs] PASS  download after rolling forward: 200 804B
+[oci=off storage=fs] PASS  both configs classify as placeholder again
+[oci=off storage=fs] PROOF PASSED (self-minted auth; not the Cloudflare Access path)
+=== proof, feature oci compiled OUT [oci=off(feature) storage=fs]
+[oci=off(feature) storage=fs] PASS  healthcheck 200 on both
+[oci=off(feature) storage=fs] PASS  registration closed
+[oci=off(feature) storage=fs] PASS  publish 1.164162.0 with the staging token
+[oci=off(feature) storage=fs] PASS  publish with the production-environment token refused (401)
+[oci=off(feature) storage=fs] PASS  cargo fetch resolved and downloaded 1.164162.0
+[oci=off(feature) storage=fs] PASS  direct download: 200 804B
+[oci=off(feature) storage=fs] PASS  staging token on the production-configuration index: 401
+[oci=off(feature) storage=fs] PASS  production token on the staging index: 401
+[oci=off(feature) storage=fs] PASS  production token on a staging download: 401
+[oci=off(feature) storage=fs] PASS  no token: 401
+[oci=off(feature) storage=fs] PASS  download after registry restart: 200 804B
+[oci=off(feature) storage=fs] PASS  download after backend+registry restart: 200 804B
+[oci=off(feature) storage=fs] PASS  download on the previous binary: 200 804B
+[oci=off(feature) storage=fs] PASS  download after rolling forward: 200 804B
+[oci=off(feature) storage=fs] PASS  both configs classify as placeholder again
+[oci=off(feature) storage=fs] PROOF PASSED (self-minted auth; not the Cloudflare Access path)
+P4-OFF-DONE

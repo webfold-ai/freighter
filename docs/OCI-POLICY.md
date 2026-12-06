@@ -1,0 +1,50 @@
+# OCI proxy cache and admission control (phase P4)
+
+Both exist only with the cargo feature `oci` AND `service.oci.enabled: true`, and each is switched on by a file named under `service.oci`:
+
+```yaml
+service:
+  oci:
+    enabled: true
+    data_dir: /var/lib/freighter/oci
+    proxy_file: /etc/freighter/oci-proxy.yaml        # optional
+    admission_file: /etc/freighter/oci-admission.yaml # optional
+```
+
+A file that is named but missing, unreadable or invalid stops the registry from starting (fail closed). `proxy_file` or `admission_file` with `enabled: false`, or in a binary built without `oci`, is refused too: a policy that is not enforced is never ignored. Neither file is re-read while the registry runs.
+
+## Admission control
+
+An allow-list of repositories, optionally pinned to manifest digests, applied to PULLS (manifest and blob reads, tag lists, referrers, and a mount's source repository). A pull the list does not allow gets `403` with the OCI error code `DENIED` and a message that names the reason and the rule. Pushes are not affected (they are authorized per repository by the credential).
+
+```yaml
+default: deny            # optional; deny (the default) or allow
+rules:
+  - name: base-images    # [a-z0-9][a-z0-9._-]{0,63}, unique, quoted in a denial
+    repos: ["mirror/*", "proxy/hub/alpine"]   # an exact name, "prefix/*" (anything below prefix/), or "*"
+  - name: web-pinned
+    repos: ["apps/web"]
+    digests: ["sha256:<64 lowercase hex>"]     # if present, only these manifest digests of those repositories
+```
+- A repository no rule matches is denied (default `deny`) before anything else happens, so a denied proxy repository costs no upstream request.
+- A manifest is decided on its resolved digest, so a rule with `digests` holds whether the image is named by tag or by digest; a denied manifest is never sent.
+- Not covered, stated: the catalog (`/v2/_catalog`) is not filtered; the policy is per repository and manifest, so a client that already knows a blob digest can read that blob from any repository the policy allows.
+
+## Proxy cache
+
+Repositories `<prefix>/<upstream repository>` are a pull-through cache of an upstream registry.
+
+```yaml
+upstreams:
+  - prefix: proxy/hub                 # lowercase OCI name; prefixes must not overlap
+    url: https://registry-1.docker.io # https, or http on a loopback address only
+    library_namespace: true           # proxy/hub/alpine means library/alpine upstream
+    credential_file: /etc/freighter/hub-pull   # optional "username:password", owner-only (0600), never argv or environment
+    auth: token-exchange              # or: basic
+```
+- A hit is served from the store with no upstream request. A miss fetches from the upstream, checks the digest (a manifest requested by digest must hash to it; a blob is verified by the store while it is written and a mismatch stores nothing), stores, and serves. A refused fetch caches nothing.
+- The proxy namespace is read-only for clients (a write, delete or mount into it is `DENIED`).
+- Tags are cached on first fetch and not revalidated: pin by digest for an immutable reference.
+- The cache lives in its own store under `<data_dir>/proxy-cache` (manifests are stored before the blobs they name, so reference validation is off there and only there) and is not listed in the catalog. A HEAD of a blob is answered from the descriptors of the cached manifest, so it can report a size for a blob whose bytes are fetched on the first GET.
+- Concurrent first requests for one object make one upstream fetch.
+- Nothing evicts: the cache grows; removing a repository is not possible through the registry (it is read-only), so a size limit and eviction are a later phase.
