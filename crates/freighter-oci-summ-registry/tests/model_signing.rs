@@ -13,7 +13,15 @@ use summ_registry::model_signing::{ModelSigning, Witness};
 use summ_registry::{ManifestPut, Reference, Registry, RegistryError, RegistryOptions};
 
 const REPO: &str = "models/qwen";
-const SEED: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+
+/// A seed made at run time: no key material is ever a literal in the tree.
+fn seed() -> String {
+    hex::encode(rand::random::<[u8; 32]>())
+}
+
+fn signing() -> ModelSigning {
+    ModelSigning::from_seed_hex(&seed()).expect("a random 32-byte seed is a key")
+}
 
 fn body(title: &str) -> Vec<u8> {
     format!(
@@ -57,7 +65,7 @@ fn push(registry: &Registry, tag: &str, body: &[u8]) -> Digest {
 #[test]
 fn a_signed_manifest_loads_and_its_witness_is_stored_with_it() {
     let dir = tempfile::tempdir().unwrap();
-    let signing = ModelSigning::from_seed_hex(SEED).unwrap();
+    let signing = signing();
     let (engine, registry) = open(dir.path(), Some(signing.clone()));
     let pushed = body("signed");
     let digest = push(&registry, "v1", &pushed);
@@ -71,7 +79,10 @@ fn a_signed_manifest_loads_and_its_witness_is_stored_with_it() {
     assert_eq!(witness.key_id, signing.key_id());
     signing.verify(REPO, &digest, &witness).unwrap();
 
-    let got = registry.get_manifest_by_tag(REPO, "v1").unwrap().expect("loads");
+    let got = registry
+        .get_manifest_by_tag(REPO, "v1")
+        .unwrap()
+        .expect("loads");
     assert_eq!(got.body, pushed);
     assert_eq!(got.digest, digest);
 }
@@ -79,7 +90,7 @@ fn a_signed_manifest_loads_and_its_witness_is_stored_with_it() {
 #[test]
 fn a_manifest_body_tampered_under_its_digest_fails_verification() {
     let dir = tempfile::tempdir().unwrap();
-    let (engine, registry) = open(dir.path(), Some(ModelSigning::from_seed_hex(SEED).unwrap()));
+    let (engine, registry) = open(dir.path(), Some(signing()));
     let pushed = body("model");
     let digest = push(&registry, "v1", &pushed);
     let repo_id = registry.lookup_repo(REPO).unwrap().unwrap();
@@ -105,11 +116,11 @@ fn a_manifest_body_tampered_under_its_digest_fails_verification() {
 #[test]
 fn a_witness_from_another_key_or_flipped_fails_verification() {
     let dir = tempfile::tempdir().unwrap();
-    let (engine, registry) = open(dir.path(), Some(ModelSigning::from_seed_hex(SEED).unwrap()));
+    let (engine, registry) = open(dir.path(), Some(signing()));
     let digest = push(&registry, "v1", &body("model"));
     let repo_id = registry.lookup_repo(REPO).unwrap().unwrap();
 
-    let other = ModelSigning::from_seed_hex(&"11".repeat(32)).unwrap();
+    let other = signing();
     let mut witness = other.witness(REPO, &digest);
     let mut batch = WriteBatch::new();
     batch.put(
@@ -125,7 +136,7 @@ fn a_witness_from_another_key_or_flipped_fails_verification() {
     }
 
     // Same key, one flipped signature byte.
-    let signing = ModelSigning::from_seed_hex(SEED).unwrap();
+    let signing = signing();
     witness = signing.witness(REPO, &digest);
     let mut bytes = hex::decode(&witness.signature).unwrap();
     bytes[0] ^= 1;
@@ -154,7 +165,7 @@ fn a_manifest_pushed_while_signing_was_off_is_refused_once_it_is_on() {
         engine as Arc<dyn MetaEngine>,
         RegistryOptions {
             validate_references: false,
-            model_signing: Some(ModelSigning::from_seed_hex(SEED).unwrap()),
+            model_signing: Some(signing()),
             ..RegistryOptions::default()
         },
     );

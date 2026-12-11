@@ -306,7 +306,14 @@ fn key_id_of(public: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    const SEED: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    /// A seed made at run time: no key material is ever a literal in the tree.
+    fn seed() -> String {
+        hex::encode(rand::random::<[u8; 32]>())
+    }
+
+    fn signing() -> ModelSigning {
+        ModelSigning::from_seed_hex(&seed()).expect("a random 32-byte seed is a key")
+    }
 
     fn digest(n: u8) -> Digest {
         Digest::Sha256([n; 32])
@@ -314,7 +321,7 @@ mod tests {
 
     #[test]
     fn a_witness_verifies_for_the_manifest_it_signs() {
-        let signing = ModelSigning::from_seed_hex(SEED).unwrap();
+        let signing = signing();
         let w = signing.witness("models/qwen", &digest(1));
         signing.verify("models/qwen", &digest(1), &w).unwrap();
         assert_eq!(w.key_id, signing.key_id());
@@ -323,7 +330,7 @@ mod tests {
 
     #[test]
     fn a_witness_does_not_verify_for_another_digest_or_another_repository() {
-        let signing = ModelSigning::from_seed_hex(SEED).unwrap();
+        let signing = signing();
         let w = signing.witness("models/qwen", &digest(1));
         assert!(signing.verify("models/qwen", &digest(2), &w).is_err());
         assert!(signing.verify("models/llama", &digest(1), &w).is_err());
@@ -331,8 +338,8 @@ mod tests {
 
     #[test]
     fn a_witness_from_another_key_is_refused_by_name() {
-        let mine = ModelSigning::from_seed_hex(SEED).unwrap();
-        let other = ModelSigning::from_seed_hex(&"11".repeat(32)).unwrap();
+        let mine = signing();
+        let other = signing();
         assert_ne!(mine.key_id(), other.key_id());
         let w = other.witness("models/qwen", &digest(1));
         let err = mine.verify("models/qwen", &digest(1), &w).unwrap_err();
@@ -341,7 +348,7 @@ mod tests {
 
     #[test]
     fn a_flipped_signature_byte_is_refused() {
-        let signing = ModelSigning::from_seed_hex(SEED).unwrap();
+        let signing = signing();
         let mut w = signing.witness("models/qwen", &digest(1));
         let mut bytes = hex::decode(&w.signature).unwrap();
         bytes[0] ^= 1;
@@ -353,7 +360,7 @@ mod tests {
     fn a_seed_file_that_others_can_read_is_refused_before_it_is_read() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("witness.key");
-        std::fs::write(&path, SEED).unwrap();
+        std::fs::write(&path, seed()).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -379,8 +386,8 @@ mod tests {
 
     #[test]
     fn the_key_id_is_the_public_half_not_the_seed() {
-        let a = ModelSigning::from_seed_hex(SEED).unwrap();
-        let b = ModelSigning::from_seed_hex(&"22".repeat(32)).unwrap();
+        let a = signing();
+        let b = signing();
         assert_ne!(a.public_key_hex(), b.public_key_hex());
         assert_eq!(
             a.key_id(),
