@@ -96,6 +96,10 @@ impl Registry {
         let mut batch = WriteBatch::new();
         batch.delete(keys::manifest(repo_id, digest));
         batch.delete(keys::manifest_body(repo_id, digest));
+        // A witness is a statement about this digest in this repository, so it
+        // goes when the manifest does. Left behind it would be an orphan only a
+        // whole-repo sweep could reclaim.
+        batch.delete(keys::manifest_witness(repo_id, digest));
 
         for blob in &record.layers {
             batch.delete(keys::blob_ref(blob, repo_id, digest));
@@ -397,6 +401,7 @@ impl Registry {
         for prefix in [
             keys::manifests_in_repo(repo),
             keys::manifest_bodies_in_repo(repo),
+            keys::manifest_witnesses_in_repo(repo),
             keys::tags_in_repo(repo),
             keys::manifest_tags_in_repo(repo),
             keys::blobs_in_repo(repo),

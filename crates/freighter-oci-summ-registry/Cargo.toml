@@ -17,10 +17,15 @@ serde_json = "1"
 postcard = { version = "1", features = ["alloc"] }
 zstd = "0.14"
 sha2 = "0.11"
+aws-lc-rs = "1"
+hex = { workspace = true }
 oci-spec = { version = "0.10", default-features = false, features = ["image"] }
 
 [dev-dependencies]
 tempfile = "3"
+hex = { workspace = true }
+zstd = "0.14"
+summ-core = { package = "freighter-oci-summ-core", path = "../freighter-oci-summ-core" }
 summ-meta = { package = "freighter-oci-summ-meta", path = "../freighter-oci-summ-meta", features = ["redb"] }
 
 [package.metadata.upstream]

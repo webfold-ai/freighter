@@ -66,6 +66,9 @@ pub struct OciConfig {
     /// With `blob_backend: iotadb`: a file holding the kleis key (scope `iotadb:access`), owner-only (0600). Never argv or environment.
     #[serde(default)]
     pub iotadb_blob_key_file: Option<std::path::PathBuf>,
+    /// Optional: a file holding the model-artefact signing seed, owner-only, 64 hex characters. When set, every OCI manifest push is signed and every manifest pull verifies the signature and the body digest. Needs `enabled: true`.
+    #[serde(default)]
+    pub model_signing_key_file: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -319,6 +322,9 @@ pub fn check_oci_startup(
         if oci.proxy_file.is_some() || oci.admission_file.is_some() {
             return Err("service.oci.proxy_file and service.oci.admission_file need service.oci.enabled: a policy that is not enforced is refused, not ignored");
         }
+        if oci.model_signing_key_file.is_some() {
+            return Err("service.oci.model_signing_key_file need service.oci.enabled: a policy that is not enforced is refused, not ignored");
+        }
         return Ok(());
     }
     if !oci_compiled_in {
@@ -373,11 +379,14 @@ mod oci_startup_tests {
         for cfg in [
             OciConfig { proxy_file: Some("/etc/p.yaml".into()), ..OciConfig::default() },
             OciConfig { admission_file: Some("/etc/a.yaml".into()), ..OciConfig::default() },
+            OciConfig { model_signing_key_file: Some("w.key".into()), ..OciConfig::default() },
         ] {
             assert!(check_oci_startup(&cfg, true, true, false).unwrap_err().contains("need service.oci.enabled"));
         }
         let with_files = OciConfig { proxy_file: Some("/etc/p.yaml".into()), admission_file: Some("/etc/a.yaml".into()), ..on() };
         assert_eq!(check_oci_startup(&with_files, true, true, false), Ok(()));
+        let with_key = OciConfig { model_signing_key_file: Some("w.key".into()), ..on() };
+        assert_eq!(check_oci_startup(&with_key, true, true, false), Ok(()));
     }
 }
 

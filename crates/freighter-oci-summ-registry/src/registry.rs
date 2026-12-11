@@ -13,6 +13,7 @@ use summ_meta::{MetaEngine, RepoInterner, WriteBatch};
 use crate::codec::{compress_body, decode, decompress_body, encode};
 use crate::error::{RegistryError, Result};
 use crate::manifest::{self, ParsedManifest};
+use crate::model_signing::{ModelSigning, Witness};
 use crate::reference::Reference;
 use crate::tags::TagTarget;
 
@@ -62,6 +63,18 @@ pub struct RegistryOptions {
     /// round trips rather than results. See
     /// [`Registry::search_repos_containing`].
     pub search_ceiling: usize,
+
+    /// The model-artefact witness policy. When set, every manifest push also
+    /// writes a detached signature over its digest, and every read that serves
+    /// a manifest body verifies both that signature and that the body hashes to
+    /// the digest it is served under. `None` (the default) is the unsigned
+    /// registry, unchanged.
+    ///
+    /// Turning this on in an existing registry makes every manifest pushed
+    /// before it unreadable: a pull of an unsigned manifest is refused, not
+    /// served. That is the point of a fail-closed policy, and it is an
+    /// operational fact worth knowing before the switch.
+    pub model_signing: Option<ModelSigning>,
 }
 
 impl Default for RegistryOptions {
@@ -72,6 +85,7 @@ impl Default for RegistryOptions {
             // 50,000 name keys is a few milliseconds of sequential block reads
             // and is far past any catalogue that fits on one screen of paging.
             search_ceiling: 50_000,
+            model_signing: None,
         }
     }
 }
@@ -391,11 +405,61 @@ impl Registry {
             .engine
             .get(&keys::manifest_body(repo, digest))?
             .ok_or_else(|| RegistryError::corrupt("manifest record with no body"))?;
+        let body = decompress_body(&stored)?;
+        if let Some(signing) = &self.options.model_signing {
+            self.check_witness(repo, digest, &body, signing)?;
+        }
         Ok(Some(StoredManifest {
             digest: *digest,
             media_type: record.media_type,
-            body: decompress_body(&stored)?,
+            body,
         }))
+    }
+
+    /// The model-artefact witness check, on the one read that serves a manifest
+    /// body.
+    ///
+    /// Two checks, because the signature alone is not enough: a witness signs a
+    /// digest, so it is only a statement about the body if the body really is
+    /// that digest. The stored body is re-hashed here (it is not re-hashed on
+    /// any other pull path), and only then is the witness verified.
+    fn check_witness(
+        &self,
+        repo: RepoId,
+        digest: &Digest,
+        body: &[u8],
+        signing: &ModelSigning,
+    ) -> Result<()> {
+        let name = self
+            .interner
+            .resolve(&*self.engine, repo)?
+            .unwrap_or_else(|| repo.to_string());
+        if digest_body(body, Some(digest)) != *digest {
+            return Err(RegistryError::WitnessInvalid {
+                repo: name,
+                digest: *digest,
+                reason: "the stored manifest body does not hash to the digest it is served under"
+                    .to_owned(),
+            });
+        }
+        let Some(raw) = self.engine.get(&keys::manifest_witness(repo, digest))? else {
+            return Err(RegistryError::WitnessMissing {
+                repo: name,
+                digest: *digest,
+            });
+        };
+        let witness = Witness::decode(&raw).map_err(|e| RegistryError::WitnessInvalid {
+            repo: name.clone(),
+            digest: *digest,
+            reason: e.to_string(),
+        })?;
+        signing
+            .verify(&name, digest, &witness)
+            .map_err(|e| RegistryError::WitnessInvalid {
+                repo: name,
+                digest: *digest,
+                reason: e.to_string(),
+            })
     }
 
     // --- manifest push ---------------------------------------------------
@@ -483,6 +547,13 @@ impl Registry {
             keys::manifest_body(repo_id, &digest),
             compress_body(req.body)?,
         );
+        if let Some(signing) = &self.options.model_signing {
+            let witness = signing.witness(req.repo, &digest);
+            let encoded = witness
+                .encode()
+                .map_err(|e| RegistryError::corrupt(&format!("witness record: {e}")))?;
+            batch.put(keys::manifest_witness(repo_id, &digest), encoded);
+        }
 
         let referrer = ReferrerRecord {
             media_type: parsed.media_type.clone(),

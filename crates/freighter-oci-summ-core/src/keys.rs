@@ -27,6 +27,8 @@ use crate::types::RepoId;
 
 pub const PREFIX_MANIFEST: u8 = b'M';
 pub const PREFIX_MANIFEST_BODY: u8 = b'Z';
+/// The model-artefact witness: a detached signature over a manifest's digest.
+pub const PREFIX_MANIFEST_WITNESS: u8 = b'W';
 pub const PREFIX_TAG: u8 = b'T';
 pub const PREFIX_MANIFEST_TAG: u8 = b'G';
 pub const PREFIX_BLOB: u8 = b'B';
@@ -98,6 +100,20 @@ pub fn manifests_in_repo(repo: RepoId) -> Vec<u8> {
 /// drop wants this - a body is otherwise read by digest, never swept.
 pub fn manifest_bodies_in_repo(repo: RepoId) -> Vec<u8> {
     start_repo(PREFIX_MANIFEST_BODY, repo, 0)
+}
+
+/// `W <repo> <digest>` -> the witness record (JSON: algorithm, key id,
+/// signature). Written in the same batch as the manifest it signs, so a
+/// manifest and its witness cannot disagree about whether the push happened.
+pub fn manifest_witness(repo: RepoId, digest: &Digest) -> Vec<u8> {
+    let mut k = start_repo(PREFIX_MANIFEST_WITNESS, repo, digest.encoded_len());
+    digest.encode_into(&mut k);
+    k
+}
+
+/// Scan prefix over every witness in a repo, for a whole-repo drop.
+pub fn manifest_witnesses_in_repo(repo: RepoId) -> Vec<u8> {
+    start_repo(PREFIX_MANIFEST_WITNESS, repo, 0)
 }
 
 // --- tags --------------------------------------------------------------

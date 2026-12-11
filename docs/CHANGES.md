@@ -1,5 +1,10 @@
 # Changes that operators and clients can observe
 
+## Model-artefact witnesses on the OCI surface (optional, off by default)
+`service.oci.model_signing_key_file` turns on signed manifests: every OCI manifest push writes an Ed25519 witness over its digest in the same atomic batch, and every read that serves a manifest body verifies the witness and re-hashes the body against the digest it is served under. A manifest with no witness, or one that does not verify, answers 500 with a body naming it - never 404 and never the bytes. A key file named without `service.oci.enabled` refuses startup.
+Enabling it on an existing registry makes every manifest pushed before the switch unreadable: a pull of an unsigned manifest is refused, not served. The key file is owner-only and holds 64 hex characters of a seed; the public half can be published so clients verify witnesses themselves.
+Details, limits and the record format: [OCI-SIGNING.md](OCI-SIGNING.md).
+
 ## axum 0.8 (P1a, #10)
 The server moved from axum 0.7.9 to 0.8. Cargo behaviour is unchanged (same status codes on a 28-request matrix, the staging proof passes before and after),
 but these observable details differ. They are listed here so that a dashboard, alert rule or client expectation can be checked against them.

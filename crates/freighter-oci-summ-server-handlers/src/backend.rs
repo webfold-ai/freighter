@@ -490,6 +490,19 @@ fn ops_error(e: RegistryError) -> OpsError {
         RegistryError::ManifestBlobUnknown { digest, .. } => {
             OpsError::ManifestBlobUnknown { digest }
         }
+        // A manifest the registry cannot vouch for is not the client's fault and
+        // has no spec code: it is an internal refusal, and it must never be
+        // answered as if the manifest were simply absent.
+        RegistryError::WitnessMissing { repo, digest } => OpsError::Internal(format!(
+            "no model witness for {repo}@{digest}: the manifest was stored without its signature"
+        )),
+        RegistryError::WitnessInvalid {
+            repo,
+            digest,
+            reason,
+        } => OpsError::Internal(format!(
+            "model witness for {repo}@{digest} did not verify: {reason}"
+        )),
         RegistryError::Meta(e) => OpsError::Internal(e.to_string()),
     }
 }

@@ -35,6 +35,7 @@ pub mod cosign;
 pub mod counters;
 pub mod error;
 pub mod manifest;
+pub mod model_signing;
 pub mod purge;
 pub mod reference;
 pub mod registry;

@@ -38,9 +38,23 @@ use crate::ServiceState;
 /// # Errors
 /// A message if the directory cannot be created or the stores cannot be opened.
 pub fn open_registry(data_dir: &Path) -> Result<Arc<dyn Registry>, String> {
+    open_registry_with(data_dir, summ_registry::RegistryOptions::default())
+}
+
+fn open_registry_with(data_dir: &Path, options: summ_registry::RegistryOptions) -> Result<Arc<dyn Registry>, String> {
     std::fs::create_dir_all(data_dir).map_err(|e| format!("creating {}: {e}", data_dir.display()))?;
-    let backend = Backend::open(data_dir, Engine::Rocks, summ_registry::RegistryOptions::default())?;
+    let backend = Backend::open(data_dir, Engine::Rocks, options)?;
     Ok(Arc::new(backend))
+}
+
+/// The registry options `service.oci` asks for: today only the model-artefact witness policy, whose key is read from the file the
+/// configuration names (never from the configuration itself).
+fn registry_options(oci: &crate::OciConfig) -> Result<summ_registry::RegistryOptions, String> {
+    let model_signing = match &oci.model_signing_key_file {
+        None => None,
+        Some(path) => Some(summ_registry::model_signing::ModelSigning::from_key_file(path).map_err(|e| e.to_string())?),
+    };
+    Ok(summ_registry::RegistryOptions { model_signing, ..summ_registry::RegistryOptions::default() })
 }
 
 /// [`open_registry`] with the blob bytes where `oci.blob_backend` says: the local disk (the default) or iotaDB's blob face. The metadata engine is on the
@@ -50,8 +64,9 @@ pub fn open_registry(data_dir: &Path) -> Result<Arc<dyn Registry>, String> {
 /// A message naming the problem (an address that is not https or loopback, a key file that is not an owner-only regular file, a directory that cannot
 /// be created); no request is made to the blob face, so the registry starts whether or not the face is up.
 pub fn open_registry_for(oci: &crate::OciConfig, data_dir: &Path) -> Result<Arc<dyn Registry>, String> {
+    let options = registry_options(oci)?;
     match oci.blob_backend {
-        crate::BlobBackendKind::Fs => open_registry(data_dir),
+        crate::BlobBackendKind::Fs => open_registry_with(data_dir, options),
         crate::BlobBackendKind::Iotadb => {
             let url = oci.iotadb_blob_url.clone().ok_or("service.oci.iotadb_blob_url is required with blob_backend: iotadb")?;
             let key_file = oci.iotadb_blob_key_file.clone().ok_or("service.oci.iotadb_blob_key_file is required with blob_backend: iotadb")?;
@@ -61,7 +76,7 @@ pub fn open_registry_for(oci: &crate::OciConfig, data_dir: &Path) -> Result<Arc<
                 key_file,
                 staging_dir: data_dir.join("blob-staging"),
             })?;
-            open_registry_over(data_dir, Arc::new(blobs))
+            open_registry_over_with(data_dir, Arc::new(blobs), options)
         }
     }
 }
@@ -71,8 +86,12 @@ pub fn open_registry_for(oci: &crate::OciConfig, data_dir: &Path) -> Result<Arc<
 /// # Errors
 /// A message if the directory cannot be created or the stores cannot be opened.
 pub fn open_registry_over(data_dir: &Path, blobs: Arc<dyn summ_storage::BlobBackend>) -> Result<Arc<dyn Registry>, String> {
+    open_registry_over_with(data_dir, blobs, summ_registry::RegistryOptions::default())
+}
+
+fn open_registry_over_with(data_dir: &Path, blobs: Arc<dyn summ_storage::BlobBackend>, options: summ_registry::RegistryOptions) -> Result<Arc<dyn Registry>, String> {
     std::fs::create_dir_all(data_dir).map_err(|e| format!("creating {}: {e}", data_dir.display()))?;
-    let backend = Backend::open_with_blobs(data_dir, Engine::Rocks, summ_registry::RegistryOptions::default(), blobs)?;
+    let backend = Backend::open_with_blobs(data_dir, Engine::Rocks, options, blobs)?;
     Ok(Arc::new(backend))
 }
 

@@ -63,6 +63,21 @@ pub enum RegistryError {
     /// The blob is not known to this repository. `BLOB_UNKNOWN`, 404.
     BlobUnknown { repo: String, digest: Digest },
 
+    /// A manifest was served without the witness its push should have
+    /// written, and the registry verifies witnesses. Not a client error: the
+    /// client cannot sign someone else's artefact, and the store has lost
+    /// something it was supposed to keep.
+    WitnessMissing { repo: String, digest: Digest },
+
+    /// A manifest's witness is unreadable, names another key, or does not
+    /// verify - or the stored body no longer hashes to the digest it is
+    /// served under. Not a client error.
+    WitnessInvalid {
+        repo: String,
+        digest: Digest,
+        reason: String,
+    },
+
     /// The metadata store failed, or a stored record would not decode. Not a
     /// client error.
     Meta(SummError),
@@ -81,6 +96,12 @@ impl RegistryError {
             RegistryError::ManifestBlobUnknown { .. } => codes::MANIFEST_BLOB_UNKNOWN,
             RegistryError::DigestInvalid { .. } => codes::DIGEST_INVALID,
             RegistryError::BlobUnknown { .. } => codes::BLOB_UNKNOWN,
+            // The spec's set has no code for "the registry cannot vouch for
+            // what it stored"; UNKNOWN is the honest one and the handler
+            // answers 500.
+            RegistryError::WitnessMissing { .. } | RegistryError::WitnessInvalid { .. } => {
+                codes::UNKNOWN
+            }
             RegistryError::Meta(_) => codes::UNKNOWN,
         }
     }
@@ -88,7 +109,12 @@ impl RegistryError {
     /// Whether the caller did something wrong. `false` means the store did, and
     /// the response is a 500 rather than anything in the 4xx range.
     pub fn is_client_error(&self) -> bool {
-        !matches!(self, RegistryError::Meta(_))
+        !matches!(
+            self,
+            RegistryError::Meta(_)
+                | RegistryError::WitnessMissing { .. }
+                | RegistryError::WitnessInvalid { .. }
+        )
     }
 
     pub(crate) fn invalid(reason: impl Into<String>) -> Self {
@@ -124,6 +150,15 @@ impl fmt::Display for RegistryError {
             RegistryError::BlobUnknown { repo, digest } => {
                 write!(f, "blob unknown to registry: {digest} in {repo}")
             }
+            RegistryError::WitnessMissing { repo, digest } => write!(
+                f,
+                "no model witness for {repo}@{digest}: the manifest was stored without its signature"
+            ),
+            RegistryError::WitnessInvalid {
+                repo,
+                digest,
+                reason,
+            } => write!(f, "model witness for {repo}@{digest} did not verify: {reason}"),
             RegistryError::Meta(e) => write!(f, "{e}"),
         }
     }
