@@ -1,11 +1,11 @@
-    workspace artifacts removed from /home/ctown-admin/factory/p0-freighter/target-iotaf: 600 entries (145 members)
---- iotadb ON (head): tree /home/ctown-admin/factory/p0-freighter/freighter at b6c28a6977da43ae519674b7042fb5cf57fdea2d, target dir /home/ctown-admin/factory/p0-freighter/target-iotaf (used by this tree only), features filesystem-index-backend,filesystem-auth-backend,oci
+    workspace artifacts removed from the private build target: 600 entries (145 members)
+--- iotadb ON (head): the freighter tree at b6c28a6977da43ae519674b7042fb5cf57fdea2d, private build target used by this tree only, features filesystem-index-backend,filesystem-auth-backend,oci
 build rc=0 14:19:53:     Finished `release` profile [optimized + debuginfo] target(s) in 19m 27s
 sha256 494150e56a8a3cb2dd5d6ceb12d6fc7f42125d11428735bb726af449a1e6bad4  freighter-p5-on  size 917279752
     marker 'oci_blob_backend' present: yes (required yes); marker 'NO-SUCH-STRING-EXPECTED-ABSENT-ZZ' present: no (required no)
     strings counts: limits.max_blob_bytes=1 oci_blob_backend=1 NO-ADMISSION-POLICY-warning=1 oci_enabled=1
-    workspace artifacts removed from /home/ctown-admin/factory/p0-freighter/target-iotaf: 410 entries (145 members)
---- iotadb OFF (head): tree /home/ctown-admin/factory/p0-freighter/freighter at b6c28a6977da43ae519674b7042fb5cf57fdea2d, target dir /home/ctown-admin/factory/p0-freighter/target-iotaf (used by this tree only), features filesystem-index-backend,filesystem-auth-backend
+    workspace artifacts removed from the private build target: 410 entries (145 members)
+--- iotadb OFF (head): the freighter tree at b6c28a6977da43ae519674b7042fb5cf57fdea2d, private build target used by this tree only, features filesystem-index-backend,filesystem-auth-backend
 build rc=0 14:24:09:     Finished `release` profile [optimized + debuginfo] target(s) in 4m 06s
 sha256 4f83db3f885818e22db9becfaf0ff0f758f1dd283c5f883fe83b3f8322220252  freighter-p5-off  size 325683152
     marker 'oci_enabled' present: yes (required yes); marker 'oci_blob_backend' present: yes (required no)
