@@ -1,25 +1,25 @@
-=== host freighter: freighter(branch) 494150e56a8a3cb2...; summ 0bd5743d212b4c89...; iotadb-server 1a64abc3cb458af4c8c336f3b714c93670aba2ed81885f593bb96ed42c866c9e; mint 053468ab5b8911ddc3b98a9649b1b6a6d04c59e007056757ab8281b27f7ed6e9; gc bbcc091703edbf7bf30246f88dcf5ac8afac56cfa0b864b42bf36780febc51b1
+=== host <the staging host>: freighter(branch) 494150e56a8a3cb2...; summ 0bd5743d212b4c89...; iotadb-server 1a64abc3cb458af4c8c336f3b714c93670aba2ed81885f593bb96ed42c866c9e; mint 053468ab5b8911ddc3b98a9649b1b6a6d04c59e007056757ab8281b27f7ed6e9; gc bbcc091703edbf7bf30246f88dcf5ac8afac56cfa0b864b42bf36780febc51b1
     [df -m /: 17645 MB free]
     iotadb commit named by the caller: 33ca3fa9ae38c61a43eca3c43eef19b0dc144118; build: cargo build --release -p iotadb-server, WITHOUT --locked (the lock file was refused at that commit), own target dir, 2 jobs
     mint rc=0 (output 112 bytes, not shown)
-    face up: active pid=347461 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+    face up: active pid=347461 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
 === sampler positive control (expect hits well above 0): samples=17 hits=68 journal_hits=0 patterns=2 cmdline=all-processes environ_unreadable_at_end=0/24
 === 1. conformance (P1c profile, as-is credential) and 1 GiB push/pull; order WARM-UP(fs) SUMM FS IOTADB IOTADB FS SUMM
-    up [warmup oci=on storage=fs]: mint http=200 pid=350218 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Fs
+    up [warmup oci=on storage=fs]: mint http=200 pid=350218 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Fs
 [warmup oci=on storage=fs (warm-up, discarded)] layer 1024 MiB sha256:a29ee58da47f1063c4ef1dd59cf7e5f8ea08e0f8296d3320efb6a110b685a747; server pid 350218 idle RSS 26752 KB; df 16617 MB free; KEEP_LAYE
 [warmup oci=on storage=fs (warm-up, discarded)] push: http=201 8.70852s (117.6 MiB/s)
 [warmup oci=on storage=fs (warm-up, discarded)] pull by digest: http=200 equal 0.748765s (1367.6 MiB/s)
 [warmup oci=on storage=fs (warm-up, discarded)] range read 1 MiB at 1 MiB: http=206 equal
 [warmup oci=on storage=fs (warm-up, discarded)] peak RSS of the server during push+pull+range: 37396 KB (36 MiB)
 [warmup oci=on storage=fs (warm-up, discarded)] bench assertions: all passed
-    summ up: active pid=356121 exe=/opt/freighter/releases/summ-upstream/summ
+    summ up: active pid=356121 exe=<summ binary>
 [summ-1 summ-unmodified] layer 1024 MiB sha256:a29ee58da47f1063c4ef1dd59cf7e5f8ea08e0f8296d3320efb6a110b685a747; server pid 356121 idle RSS 19304 KB; df 16476 MB free; KEEP_LAYER=1
 [summ-1 summ-unmodified] push: http=201 5.18998s (197.3 MiB/s)
 [summ-1 summ-unmodified] pull by digest: http=200 equal 1.09361s (936.3 MiB/s)
 [summ-1 summ-unmodified] range read 1 MiB at 1 MiB: http=206 equal
 [summ-1 summ-unmodified] peak RSS of the server during push+pull+range: 27456 KB (26 MiB)
 [summ-1 summ-unmodified] bench assertions: all passed
-    up [fs-1 oci=on storage=fs]: mint http=200 pid=362172 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Fs
+    up [fs-1 oci=on storage=fs]: mint http=200 pid=362172 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Fs
 [fs-1 oci=on storage=fs] runner exit=0
 [fs-1 oci=on storage=fs] Ran 74 of 79 Specs in 0.481 seconds
 [fs-1 oci=on storage=fs] SUCCESS! -- 74 Passed | 0 Failed | 0 Pending | 5 Skipped
@@ -30,13 +30,13 @@
 [fs-1 oci=on storage=fsfs-1] range read 1 MiB at 1 MiB: http=206 equal
 [fs-1 oci=on storage=fsfs-1] peak RSS of the server during push+pull+range: 35796 KB (34 MiB)
 [fs-1 oci=on storage=fsfs-1] bench assertions: all passed
-chmod: cannot access '/root/conf/tok-p5': No such file or directory
+chmod: cannot access '<token file>': No such file or directory
     up [iotadb-1 oci=on storage=iotadb]: mint http=000 pid=0 exe= 
 [iotadb-1 oci=on storage=iotadb] runner exit=1
 [iotadb-1 oci=on storage=iotadb] Ran 75 of 79 Specs in 0.023 seconds
 [iotadb-1 oci=on storage=iotadb] FAIL! -- 0 Passed | 75 Failed | 0 Pending | 4 Skipped
 [iotadb-1 oci=on storage=iotadb] junit: <testsuites tests="80" disabled="4" errors="7" failures="68" time="0.022616604"
-cat: /root/conf/tok-p5: No such file or directory
+cat: <token file>: No such file or directory
 awk: cannot open "/proc/0/status" (No such file or directory)
 [iotadb-1 oci=on storage=iotadbiotadb-1] layer 1024 MiB sha256:a29ee58da47f1063c4ef1dd59cf7e5f8ea08e0f8296d3320efb6a110b685a747; server pid 0 idle RSS  KB; df 16620 MB free; KEEP_LAYER=1
 awk: cannot open "/proc/0/status" (No such file or directory)
@@ -53,13 +53,13 @@ awk: cannot open "/proc/0/status" (No such file or directory)
 [iotadb-1 oci=on storage=iotadbiotadb-1] peak RSS of the server during push+pull+range:  KB (0 MiB)
 [iotadb-1 oci=on storage=iotadbiotadb-1] bench assertions: FAILED
     [iotadb-1] iotadb-server RSS now 8432 KB; face data 1 MB; staging dir  MB
-chmod: cannot access '/root/conf/tok-p5': No such file or directory
+chmod: cannot access '<token file>': No such file or directory
     up [iotadb-2 oci=on storage=iotadb]: mint http=000 pid=0 exe= 
 [iotadb-2 oci=on storage=iotadb] runner exit=1
 [iotadb-2 oci=on storage=iotadb] Ran 75 of 79 Specs in 0.021 seconds
 [iotadb-2 oci=on storage=iotadb] FAIL! -- 0 Passed | 75 Failed | 0 Pending | 4 Skipped
 [iotadb-2 oci=on storage=iotadb] junit: <testsuites tests="80" disabled="4" errors="7" failures="68" time="0.021158643"
-cat: /root/conf/tok-p5: No such file or directory
+cat: <token file>: No such file or directory
 awk: cannot open "/proc/0/status" (No such file or directory)
 [iotadb-2 oci=on storage=iotadbiotadb-2] layer 1024 MiB sha256:a29ee58da47f1063c4ef1dd59cf7e5f8ea08e0f8296d3320efb6a110b685a747; server pid 0 idle RSS  KB; df 16620 MB free; KEEP_LAYER=1
 awk: cannot open "/proc/0/status" (No such file or directory)
@@ -76,7 +76,7 @@ awk: cannot open "/proc/0/status" (No such file or directory)
 [iotadb-2 oci=on storage=iotadbiotadb-2] peak RSS of the server during push+pull+range:  KB (0 MiB)
 [iotadb-2 oci=on storage=iotadbiotadb-2] bench assertions: FAILED
     [iotadb-2] iotadb-server RSS now 8432 KB; face data 1 MB; staging dir  MB
-    up [fs-2 oci=on storage=fs]: mint http=200 pid=376905 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Fs
+    up [fs-2 oci=on storage=fs]: mint http=200 pid=376905 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Fs
 [fs-2 oci=on storage=fs] runner exit=0
 [fs-2 oci=on storage=fs] Ran 74 of 79 Specs in 4.133 seconds
 [fs-2 oci=on storage=fs] SUCCESS! -- 74 Passed | 0 Failed | 0 Pending | 5 Skipped
@@ -87,18 +87,18 @@ awk: cannot open "/proc/0/status" (No such file or directory)
 [fs-2 oci=on storage=fsfs-2] range read 1 MiB at 1 MiB: http=206 equal
 [fs-2 oci=on storage=fsfs-2] peak RSS of the server during push+pull+range: 35880 KB (35 MiB)
 [fs-2 oci=on storage=fsfs-2] bench assertions: all passed
-    summ up: active pid=382714 exe=/opt/freighter/releases/summ-upstream/summ
+    summ up: active pid=382714 exe=<summ binary>
 [summ-2 summ-unmodified] layer 1024 MiB sha256:a29ee58da47f1063c4ef1dd59cf7e5f8ea08e0f8296d3320efb6a110b685a747; server pid 382714 idle RSS 19176 KB; df 16474 MB free; KEEP_LAYER=1
 [summ-2 summ-unmodified] push: http=201 4.9251s (207.9 MiB/s)
 [summ-2 summ-unmodified] pull by digest: http=200 equal 0.680537s (1504.7 MiB/s)
 [summ-2 summ-unmodified] range read 1 MiB at 1 MiB: http=206 equal
 [summ-2 summ-unmodified] peak RSS of the server during push+pull+range: 26340 KB (25 MiB)
 [summ-2 summ-unmodified] bench assertions: all passed
-    layer.bin after the last run (must be absent): ls: cannot access '/var/lib/freighter-bench/layer.bin': No such file or directory
+    layer.bin after the last run (must be absent): ls: cannot access '<layer file>': No such file or directory
 === 2. restart durability against the real face [oci=on storage=iotadb]: push 8 MiB, SIGKILL the face, restart on the same data directory, pull
-chmod: cannot access '/root/conf/tok-p5': No such file or directory
+chmod: cannot access '<token file>': No such file or directory
     up [dur oci=on storage=iotadb]: mint http=000 pid=0 exe= 
-cat: /root/conf/tok-p5: No such file or directory
+cat: <token file>: No such file or directory
 awk: cannot open "/proc/0/status" (No such file or directory)
 [dur oci=on storage=iotadb] layer 8 MiB sha256:6ea12e8e20c28a28550dc6b897823dae46694397c9e1e726aab229bf0be87800; server pid 0 idle RSS  KB; df 17635 MB free; KEEP_LAYER=1
 awk: cannot open "/proc/0/status" (No such file or directory)
@@ -114,32 +114,32 @@ awk: cannot open "/proc/0/status" (No such file or directory)
 [dur oci=on storage=iotadb] FAIL ranged read bytes differ from the source
 [dur oci=on storage=iotadb] peak RSS of the server during push+pull+range:  KB (0 MiB)
 [dur oci=on storage=iotadb] bench assertions: FAILED
-cat: /root/conf/tok-p5: No such file or directory
-cat: /root/conf/tok-p5: No such file or directory
+cat: <token file>: No such file or directory
+cat: <token file>: No such file or directory
     [before the kill oci=on storage=iotadb] pull of sha256:6ea12e8e20c28a28550dc6b897823dae46694397c9e1e726aab229bf0be87800: http=000 digest NOT equal
     face SIGKILLed: inactive
-cat: /root/conf/tok-p5: No such file or directory
-cat: /root/conf/tok-p5: No such file or directory
+cat: <token file>: No such file or directory
+cat: <token file>: No such file or directory
     [face down (SIGKILLed) oci=on storage=iotadb] pull of sha256:6ea12e8e20c28a28550dc6b897823dae46694397c9e1e726aab229bf0be87800: http=000 digest NOT equal
-    face up: active pid=389100 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
-cat: /root/conf/tok-p5: No such file or directory
-cat: /root/conf/tok-p5: No such file or directory
+    face up: active pid=389100 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+cat: <token file>: No such file or directory
+cat: <token file>: No such file or directory
     [after SIGKILL and restart on the same data directory oci=on storage=iotadb] pull of sha256:6ea12e8e20c28a28550dc6b897823dae46694397c9e1e726aab229bf0be87800: http=000 digest NOT equal
-cat: /root/conf/tok-p5: No such file or directory
-cat: /root/conf/tok-p5: No such file or directory
+cat: <token file>: No such file or directory
+cat: <token file>: No such file or directory
     [after the registry restarted too oci=on storage=iotadb] pull of sha256:6ea12e8e20c28a28550dc6b897823dae46694397c9e1e726aab229bf0be87800: http=000 digest NOT equal
 --- CONTROL: the face restarted on an EMPTY data directory (must NOT return the blob)
     face SIGKILLed: inactive
-    face up: active pid=390672 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
-cat: /root/conf/tok-p5: No such file or directory
-cat: /root/conf/tok-p5: No such file or directory
+    face up: active pid=390672 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+cat: <token file>: No such file or directory
+cat: <token file>: No such file or directory
     [CONTROL, empty face data directory oci=on storage=iotadb] pull of sha256:6ea12e8e20c28a28550dc6b897823dae46694397c9e1e726aab229bf0be87800: http=000 digest NOT equal
 === 3. what DELETE does at the face: removes the name, frees no disk; the offline collector does [oci=on storage=iotadb]
     face SIGKILLed: inactive
-    face up: active pid=391879 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
-chmod: cannot access '/root/conf/tok-p5': No such file or directory
+    face up: active pid=391879 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+chmod: cannot access '<token file>': No such file or directory
     up [gc oci=on storage=iotadb]: mint http=000 pid=0 exe= 
-cat: /root/conf/tok-p5: No such file or directory
+cat: <token file>: No such file or directory
 awk: cannot open "/proc/0/status" (No such file or directory)
 [gc oci=on storage=iotadb] layer 256 MiB sha256:6ea12e8e20c28a28550dc6b897823dae46694397c9e1e726aab229bf0be87800; server pid 0 idle RSS  KB; df 17635 MB free; KEEP_LAYER=1
 awk: cannot open "/proc/0/status" (No such file or directory)
@@ -156,7 +156,7 @@ awk: cannot open "/proc/0/status" (No such file or directory)
 [gc oci=on storage=iotadb] peak RSS of the server during push+pull+range:  KB (0 MiB)
 [gc oci=on storage=iotadb] bench assertions: FAILED
     face data dir after the push: 1 MB
-cat: /root/conf/tok-p5: No such file or directory
+cat: <token file>: No such file or directory
     DELETE through the registry: http=000; face data dir after the DELETE: 1 MB (no space is freed until the collector runs)
     gc dry-run: live_blobs=0
     gc dry-run: files_seen=0

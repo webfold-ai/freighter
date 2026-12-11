@@ -1,14 +1,14 @@
-=== host freighter: base (merged main, feature oci, flag off) 009e562769fc619c...; branch feature oci, flag off 494150e56a8a3cb2...; branch feature compiled out 4f83db3f885818e2...
+=== host <the staging host>: base (merged main, feature oci, flag off) 009e562769fc619c...; branch feature oci, flag off 494150e56a8a3cb2...; branch feature compiled out 4f83db3f885818e2...
 === matrix against base
-    up: p4-proxy mint http=200 pid=502779 exe=/opt/freighter/releases/p4-proxy/freighter oci_enabled=oci_enabled=false
+    up: p4-proxy mint http=200 pid=502779 exe=<freighter binary (p4-proxy)> oci_enabled=oci_enabled=false
     requests sent: 51
     restored to the module package: active, production active
 === matrix against p5-oci-flag-off
-    up: p5-iotadb mint http=200 pid=503344 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=oci_enabled=false
+    up: p5-iotadb mint http=200 pid=503344 exe=<freighter binary (p5-iotadb)> oci_enabled=oci_enabled=false
     requests sent: 51
     restored to the module package: active, production active
 === matrix against p5-feature-off
-    up: p5-off mint http=200 pid=503928 exe=/opt/freighter/releases/p5-off/freighter oci_enabled=oci_enabled=false
+    up: p5-off mint http=200 pid=503928 exe=<freighter binary (p5-off)> oci_enabled=oci_enabled=false
     requests sent: 51
     restored to the module package: active, production active
 === comparison (the status code, the byte count and the body hash of every response)

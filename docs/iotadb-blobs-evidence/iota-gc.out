@@ -1,10 +1,10 @@
-=== host freighter: freighter(branch) 494150e56a8a3cb2...; summ 0bd5743d212b4c89...; iotadb-server 1a64abc3cb458af4c8c336f3b714c93670aba2ed81885f593bb96ed42c866c9e; mint 053468ab5b8911ddc3b98a9649b1b6a6d04c59e007056757ab8281b27f7ed6e9; gc bbcc091703edbf7bf30246f88dcf5ac8afac56cfa0b864b42bf36780febc51b1
+=== host <the staging host>: freighter(branch) 494150e56a8a3cb2...; summ 0bd5743d212b4c89...; iotadb-server 1a64abc3cb458af4c8c336f3b714c93670aba2ed81885f593bb96ed42c866c9e; mint 053468ab5b8911ddc3b98a9649b1b6a6d04c59e007056757ab8281b27f7ed6e9; gc bbcc091703edbf7bf30246f88dcf5ac8afac56cfa0b864b42bf36780febc51b1
     [df -m /: 17637 MB free]
     iotadb commit named by the caller: 33ca3fa9ae38c61a43eca3c43eef19b0dc144118; build: without --locked
     mint rc=0 (output 112 bytes, not shown)
-    face up: active pid=502127 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+    face up: active pid=502127 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
 === 3. deleting and the offline collector [oci=on storage=iotadb]: a registry DELETE keeps the bytes (it drops the repository's membership; the lifted purge that would delete unreferenced blobs is not mounted); only a delete AT THE FACE plus the offline collector gives the disk back
-    up [gc oci=on storage=iotadb]: mint http=200 pid=502261 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Iotadb
+    up [gc oci=on storage=iotadb]: mint http=200 pid=502261 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Iotadb
 [gc oci=on storage=iotadb] layer 256 MiB sha256:07237ff8e489b6a2bfef313d9f27b6b67a5ac7672be81dc2259d225e3f2eeb62; server pid 502261 idle RSS 28404 KB; df 17377 MB free; KEEP_LAYER=1
 [gc oci=on storage=iotadb] push: http=201 4.18891s (61.1 MiB/s)
 [gc oci=on storage=iotadb] pull by digest: http=200 equal 0.358285s (714.5 MiB/s)
@@ -20,7 +20,7 @@
     gc dry-run after the registry DELETE: files_seen=217
     gc dry-run after the registry DELETE: would_remove=0
 --- now an operator deletes the name AT THE FACE (key from a 0600 file, on curl's stdin), then the collector runs with the server stopped
-    face up: active pid=502592 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+    face up: active pid=502592 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
     DELETE at the face: http=204; HEAD at the face afterwards: 404; face data dir: 266 MB (no space freed yet)
     gc dry-run: live_blobs=1
     gc dry-run: files_seen=217

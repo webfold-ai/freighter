@@ -1,25 +1,25 @@
-=== host freighter: freighter(branch) 494150e56a8a3cb2...; summ 0bd5743d212b4c89...; iotadb-server 1a64abc3cb458af4c8c336f3b714c93670aba2ed81885f593bb96ed42c866c9e; mint 053468ab5b8911ddc3b98a9649b1b6a6d04c59e007056757ab8281b27f7ed6e9; gc bbcc091703edbf7bf30246f88dcf5ac8afac56cfa0b864b42bf36780febc51b1
+=== host <the staging host>: freighter(branch) 494150e56a8a3cb2...; summ 0bd5743d212b4c89...; iotadb-server 1a64abc3cb458af4c8c336f3b714c93670aba2ed81885f593bb96ed42c866c9e; mint 053468ab5b8911ddc3b98a9649b1b6a6d04c59e007056757ab8281b27f7ed6e9; gc bbcc091703edbf7bf30246f88dcf5ac8afac56cfa0b864b42bf36780febc51b1
     [df -m /: 17637 MB free]
     iotadb commit named by the caller: 33ca3fa9ae38c61a43eca3c43eef19b0dc144118; build: cargo build --release -p iotadb-server, WITHOUT --locked (the lock file was refused at that commit), own target dir, 2 jobs
     mint rc=1 (output 98 bytes, not shown)
-    face up: active pid=396748 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+    face up: active pid=396748 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
 === sampler positive control (expect hits well above 0): samples=17 hits=68 journal_hits=0 patterns=2 cmdline=all-processes environ_unreadable_at_end=0/25
 === 1. conformance (P1c profile, as-is credential) and 1 GiB push/pull; order WARM-UP(fs) SUMM FS IOTADB IOTADB FS SUMM
-    up [warmup oci=on storage=fs]: mint http=200 pid=399544 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Fs
+    up [warmup oci=on storage=fs]: mint http=200 pid=399544 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Fs
 [warmup oci=on storage=fs (warm-up, discarded)] layer 1024 MiB sha256:38820c587ed0a7a1cd3ee7226b03959d823580aded4d092df7438222edc950d8; server pid 399544 idle RSS 27492 KB; df 16609 MB free; KEEP_LAYE
 [warmup oci=on storage=fs (warm-up, discarded)] push: http=201 8.99417s (113.9 MiB/s)
 [warmup oci=on storage=fs (warm-up, discarded)] pull by digest: http=200 equal 1.98187s (516.7 MiB/s)
 [warmup oci=on storage=fs (warm-up, discarded)] range read 1 MiB at 1 MiB: http=206 equal
 [warmup oci=on storage=fs (warm-up, discarded)] peak RSS of the server during push+pull+range: 37092 KB (36 MiB)
 [warmup oci=on storage=fs (warm-up, discarded)] bench assertions: all passed
-    summ up: active pid=406071 exe=/opt/freighter/releases/summ-upstream/summ
+    summ up: active pid=406071 exe=<summ binary>
 [summ-1 summ-unmodified] layer 1024 MiB sha256:38820c587ed0a7a1cd3ee7226b03959d823580aded4d092df7438222edc950d8; server pid 406071 idle RSS 19304 KB; df 16468 MB free; KEEP_LAYER=1
 [summ-1 summ-unmodified] push: http=201 4.89916s (209.0 MiB/s)
 [summ-1 summ-unmodified] pull by digest: http=200 equal 0.710019s (1442.2 MiB/s)
 [summ-1 summ-unmodified] range read 1 MiB at 1 MiB: http=206 equal
 [summ-1 summ-unmodified] peak RSS of the server during push+pull+range: 26496 KB (25 MiB)
 [summ-1 summ-unmodified] bench assertions: all passed
-    up [fs-1 oci=on storage=fs]: mint http=200 pid=410854 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Fs
+    up [fs-1 oci=on storage=fs]: mint http=200 pid=410854 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Fs
 [fs-1 oci=on storage=fs] runner exit=0
 [fs-1 oci=on storage=fs] Ran 74 of 79 Specs in 0.450 seconds
 [fs-1 oci=on storage=fs] SUCCESS! -- 74 Passed | 0 Failed | 0 Pending | 5 Skipped
@@ -30,7 +30,7 @@
 [fs-1 oci=on storage=fsfs-1] range read 1 MiB at 1 MiB: http=206 equal
 [fs-1 oci=on storage=fsfs-1] peak RSS of the server during push+pull+range: 36344 KB (35 MiB)
 [fs-1 oci=on storage=fsfs-1] bench assertions: all passed
-    up [iotadb-1 oci=on storage=iotadb]: mint http=200 pid=416993 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Iotadb
+    up [iotadb-1 oci=on storage=iotadb]: mint http=200 pid=416993 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Iotadb
 [iotadb-1 oci=on storage=iotadb] runner exit=1
 [iotadb-1 oci=on storage=iotadb] Ran 74 of 79 Specs in 0.091 seconds
 [iotadb-1 oci=on storage=iotadb] FAIL! -- 36 Passed | 38 Failed | 0 Pending | 5 Skipped
@@ -47,7 +47,7 @@
 [iotadb-1 oci=on storage=iotadbiotadb-1] peak RSS of the server during push+pull+range: 32852 KB (32 MiB)
 [iotadb-1 oci=on storage=iotadbiotadb-1] bench assertions: FAILED
     [iotadb-1] iotadb-server RSS now 8500 KB; face data 1 MB; staging dir 1025 MB
-    up [iotadb-2 oci=on storage=iotadb]: mint http=200 pid=422805 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Iotadb
+    up [iotadb-2 oci=on storage=iotadb]: mint http=200 pid=422805 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Iotadb
 [iotadb-2 oci=on storage=iotadb] runner exit=1
 [iotadb-2 oci=on storage=iotadb] Ran 74 of 79 Specs in 0.089 seconds
 [iotadb-2 oci=on storage=iotadb] FAIL! -- 36 Passed | 38 Failed | 0 Pending | 5 Skipped
@@ -64,7 +64,7 @@
 [iotadb-2 oci=on storage=iotadbiotadb-2] peak RSS of the server during push+pull+range: 33212 KB (32 MiB)
 [iotadb-2 oci=on storage=iotadbiotadb-2] bench assertions: FAILED
     [iotadb-2] iotadb-server RSS now 8500 KB; face data 1 MB; staging dir 1025 MB
-    up [fs-2 oci=on storage=fs]: mint http=200 pid=428558 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Fs
+    up [fs-2 oci=on storage=fs]: mint http=200 pid=428558 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Fs
 [fs-2 oci=on storage=fs] runner exit=0
 [fs-2 oci=on storage=fs] Ran 74 of 79 Specs in 0.485 seconds
 [fs-2 oci=on storage=fs] SUCCESS! -- 74 Passed | 0 Failed | 0 Pending | 5 Skipped
@@ -75,16 +75,16 @@
 [fs-2 oci=on storage=fsfs-2] range read 1 MiB at 1 MiB: http=206 equal
 [fs-2 oci=on storage=fsfs-2] peak RSS of the server during push+pull+range: 37664 KB (36 MiB)
 [fs-2 oci=on storage=fsfs-2] bench assertions: all passed
-    summ up: active pid=433156 exe=/opt/freighter/releases/summ-upstream/summ
+    summ up: active pid=433156 exe=<summ binary>
 [summ-2 summ-unmodified] layer 1024 MiB sha256:38820c587ed0a7a1cd3ee7226b03959d823580aded4d092df7438222edc950d8; server pid 433156 idle RSS 19112 KB; df 16467 MB free; KEEP_LAYER=1
 [summ-2 summ-unmodified] push: http=201 5.05518s (202.6 MiB/s)
 [summ-2 summ-unmodified] pull by digest: http=200 equal 0.713802s (1434.6 MiB/s)
 [summ-2 summ-unmodified] range read 1 MiB at 1 MiB: http=206 equal
 [summ-2 summ-unmodified] peak RSS of the server during push+pull+range: 26244 KB (25 MiB)
 [summ-2 summ-unmodified] bench assertions: all passed
-    layer.bin after the last run (must be absent): ls: cannot access '/var/lib/freighter-bench/layer.bin': No such file or directory
+    layer.bin after the last run (must be absent): ls: cannot access '<layer file>': No such file or directory
 === 2. restart durability against the real face [oci=on storage=iotadb]: push 8 MiB, SIGKILL the face, restart on the same data directory, pull
-    up [dur oci=on storage=iotadb]: mint http=200 pid=438012 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Iotadb
+    up [dur oci=on storage=iotadb]: mint http=200 pid=438012 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Iotadb
 [dur oci=on storage=iotadb] layer 8 MiB sha256:ea8479123f2f91a4c5fac4ada0adfd103afe52edd40800027bb85498c5e63432; server pid 438012 idle RSS 28676 KB; df 17623 MB free; KEEP_LAYER=1
 [dur oci=on storage=iotadb] push: http=500 0.0503585s (158.9 MiB/s)
 [dur oci=on storage=iotadb] FAIL push answered 500, expected 201
@@ -99,17 +99,17 @@
     [before the kill oci=on storage=iotadb] pull of sha256:ea8479123f2f91a4c5fac4ada0adfd103afe52edd40800027bb85498c5e63432: http=404 digest NOT equal
     face SIGKILLed: inactive
     [face down (SIGKILLed) oci=on storage=iotadb] pull of sha256:ea8479123f2f91a4c5fac4ada0adfd103afe52edd40800027bb85498c5e63432: http=404 digest NOT equal
-    face up: active pid=439719 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+    face up: active pid=439719 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
     [after SIGKILL and restart on the same data directory oci=on storage=iotadb] pull of sha256:ea8479123f2f91a4c5fac4ada0adfd103afe52edd40800027bb85498c5e63432: http=404 digest NOT equal
     [after the registry restarted too oci=on storage=iotadb] pull of sha256:ea8479123f2f91a4c5fac4ada0adfd103afe52edd40800027bb85498c5e63432: http=404 digest NOT equal
 --- CONTROL: the face restarted on an EMPTY data directory (must NOT return the blob)
     face SIGKILLed: inactive
-    face up: active pid=441352 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+    face up: active pid=441352 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
     [CONTROL, empty face data directory oci=on storage=iotadb] pull of sha256:ea8479123f2f91a4c5fac4ada0adfd103afe52edd40800027bb85498c5e63432: http=404 digest NOT equal
 === 3. what DELETE does at the face: removes the name, frees no disk; the offline collector does [oci=on storage=iotadb]
     face SIGKILLed: inactive
-    face up: active pid=442613 exe=/opt/iotadb-accept/iotadb-server listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
-    up [gc oci=on storage=iotadb]: mint http=200 pid=444287 exe=/opt/freighter/releases/p5-iotadb/freighter oci_enabled=true oci_blob_backend=Iotadb
+    face up: active pid=442613 exe=<iotadb-server binary> listeners=127.0.0.1:25533 127.0.0.1:26479 127.0.0.1:28181 127.0.0.1:29100 
+    up [gc oci=on storage=iotadb]: mint http=200 pid=444287 exe=<freighter binary (p5-iotadb)> oci_enabled=true oci_blob_backend=Iotadb
 [gc oci=on storage=iotadb] layer 256 MiB sha256:ea8479123f2f91a4c5fac4ada0adfd103afe52edd40800027bb85498c5e63432; server pid 444287 idle RSS 28464 KB; df 17623 MB free; KEEP_LAYER=1
 [gc oci=on storage=iotadb] push: http=500 0.0490503s (5219.1 MiB/s)
 [gc oci=on storage=iotadb] FAIL push answered 500, expected 201

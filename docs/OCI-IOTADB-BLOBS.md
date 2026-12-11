@@ -8,10 +8,10 @@ upload sessions) is still RocksDB under `service.oci.data_dir`, and the proxy ca
 service:
   oci:
     enabled: true
-    data_dir: /var/lib/freighter/oci
+    data_dir: <registry data directory>
     blob_backend: iotadb                       # default: fs
     iotadb_blob_url: http://127.0.0.1:9000     # the blob face listener; https, or http on a loopback address only
-    iotadb_blob_key_file: /var/lib/freighter/iotadb-blob.key   # a kleis key, scope iotadb:access; an owner-only (0600) regular file owned by the service user
+    iotadb_blob_key_file: <key file>   # a kleis key, scope iotadb:access; an owner-only (0600) regular file owned by the service user
 ```
 
 A named key without `enabled`, `iotadb_blob_url` or `iotadb_blob_key_file` with the default backend, and `blob_backend: iotadb` without both, stop startup with a named
@@ -23,8 +23,8 @@ An `iotadb-server` of iotaDB main 33ca3fa9 or later (the contract is `docs/BLOB.
 (`IOTADB_KLEIS_DIR`, `IOTADB_AUTH_TENANT`). The key is minted with that build's `iotadb-mint-key <kleis-dir> <tenant> <name> <out-file>` while the server is stopped, and goes to
 Freighter as a file, never as a command-line argument or an environment variable. **A systemd `LoadCredential=` file is not accepted as it is**: systemd shows it as a root-owned `0440` file with an ACL for the
 service user, and the backend refuses any key file with group or other permission bits (found on the first staging attempt: the registry refused to start with `must not be readable by group or other`). Copy it into a 0600 file the
-service user owns before the service starts, for example `LoadCredential=iotadb-blob-key:/etc/freighter/iotadb-blob.key` plus
-`ExecStartPre=/bin/sh -c 'umask 077; cat $CREDENTIALS_DIRECTORY/iotadb-blob-key > %S/freighter/iotadb-blob.key'` and `iotadb_blob_key_file: /var/lib/freighter/iotadb-blob.key` (this is what the staging driver does).
+service user owns before the service starts, for example `LoadCredential=iotadb-blob-key:<key file>` plus
+`ExecStartPre=/bin/sh -c 'umask 077; cat $CREDENTIALS_DIRECTORY/iotadb-blob-key > %S/freighter/iotadb-blob.key'` and `iotadb_blob_key_file: <key file>` (this is what the staging driver does).
 
 ## How a blob maps onto the face
 
