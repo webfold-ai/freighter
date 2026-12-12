@@ -1,0 +1,16 @@
+# The forwarder behind freighter-oci-ingress.socket: systemd's own socket proxy, no extra package. Every client appears to the registry as
+# 127.0.0.1 (the registry's logs lose the client address). Authentication and admission are unchanged: they are the registry's.
+[Unit]
+Description=Freighter registry internal ingress forwarder (to 127.0.0.1:3100)
+Requires=freighter-oci-ingress.socket
+After=freighter-oci-ingress.socket freighter-production.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=256 127.0.0.1:3100
+DynamicUser=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

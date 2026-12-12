@@ -1,0 +1,14 @@
+# Internal-network ingress for a Freighter registry started with --private-registry (which refuses any non-loopback listener by design:
+# "the managed private ingress owns TLS and the registry routes", nix/README.md). This socket listens on the host's INTERNAL address and
+# hands each connection to freighter-oci-ingress.service, a plain TCP forward to the loopback listener. PLAINTEXT: no TLS is added here.
+# Set ListenStream to the internal address before enabling; never 0.0.0.0 on a host with a public interface. Disable = `systemctl disable --now`.
+[Unit]
+Description=Freighter registry internal ingress on port 3100 (TCP forward to the loopback listener; plaintext, internal only)
+
+[Socket]
+ListenStream=<internal-address>:3100
+FreeBind=true
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

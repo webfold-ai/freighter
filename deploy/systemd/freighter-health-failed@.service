@@ -1,0 +1,10 @@
+# INTERIM (see freighter-health.service). Fired by OnFailure: writes ONE error-priority journal line naming the failed unit and the probe's
+# own check lines (status codes, curl's error, the disk figure; never a credential). Where it goes today: the host journal only
+# (journalctl -t freighter-health -p err). Nothing forwards it to a human yet; wiring it to the fleet's alerting is a separate step that
+# needs that system's own credential.
+[Unit]
+Description=Freighter health probe FAILED (%i): record it in the journal at error priority
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'msg=$$(journalctl -u "%i" -n 20 --no-pager -o cat | grep -E -e "-> |curl: |disk free" | tail -n 4 | tr "\n" " " | cut -c1-400); echo "FREIGHTER HEALTH FAILED: %i: $${msg}" | systemd-cat -t freighter-health -p err'

@@ -1,0 +1,7 @@
+# /etc/freighter/health.conf (mode 0644: no secret in it; the credential lives in the netrc file it names, mode 0600)
+FREIGHTER_HEALTH_CARGO_URL=http://127.0.0.1:3000
+FREIGHTER_HEALTH_OCI_URL=http://<internal-address>:3100
+# netrc line: machine <internal-address> login ci password <a probe credential minted for this purpose>
+FREIGHTER_HEALTH_OCI_NETRC=/etc/freighter/self/health.netrc
+FREIGHTER_HEALTH_DATA_DIR=/var/lib/private/freighter-production
+FREIGHTER_HEALTH_MIN_FREE_MB=4000

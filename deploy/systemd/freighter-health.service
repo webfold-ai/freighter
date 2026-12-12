@@ -1,0 +1,26 @@
+# INTERIM health probe for a Freighter registry host: the Cargo surface, the OCI surface and the data disk.
+# INTERIM: the permanent form is a Rust probe run through caretaker (committed-manifest route); this unit is the stop-gap until then.
+# No script file: each check is one ExecStart line, run in order; the first failing line fails the unit and fires OnFailure.
+# Values come from /etc/freighter/health.conf (see health.conf.example). The OCI credential is read by curl only, from a 0600 netrc file
+# (--netrc-file): it is never on a command line, in the environment or in the journal. Only status codes and MB figures are logged.
+[Unit]
+Description=Freighter registry health probe (INTERIM: cargo GET /, OCI GET /v2/ authenticated, data-disk free space)
+Wants=network-online.target
+After=network-online.target
+OnFailure=freighter-health-failed@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/freighter/health.conf
+# 1. Cargo surface: GET / must answer 2xx.
+ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 10 --output /dev/null --write-out "cargo GET / -> %%{http_code}\n" ${FREIGHTER_HEALTH_CARGO_URL}/
+# 2. OCI surface: GET /v2/ WITH the probe credential must answer 2xx (401 = auth broken, 404 = OCI off, 000 = not listening).
+ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 10 --netrc-file ${FREIGHTER_HEALTH_OCI_NETRC} --output /dev/null --write-out "oci GET /v2/ -> %%{http_code}\n" ${FREIGHTER_HEALTH_OCI_URL}/v2/
+# 3. OCI surface WITHOUT a credential must still be refused (401): a 2xx here means auth was switched off.
+ExecStart=/bin/sh -c 'c=$$(/usr/bin/curl --silent --max-time 10 --output /dev/null --write-out "%%{http_code}" "$${FREIGHTER_HEALTH_OCI_URL}/v2/"); echo "oci GET /v2/ without credential -> $$c (want 401)"; [ "$$c" = 401 ]'
+# 4. Data disk: free MB on the filesystem holding the registry data must stay at or above the floor.
+ExecStart=/bin/sh -c 'a=$$(df -m --output=avail "$${FREIGHTER_HEALTH_DATA_DIR}" | tail -n 1 | tr -d " "); echo "data disk free $${a} MB (floor $${FREIGHTER_HEALTH_MIN_FREE_MB} MB)"; [ "$${a:-0}" -ge "$${FREIGHTER_HEALTH_MIN_FREE_MB}" ]'
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
