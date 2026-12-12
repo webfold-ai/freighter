@@ -1,10 +1,12 @@
 # INTERIM (see freighter-health.service). Fired by OnFailure: writes ONE error-priority journal line naming the failed unit and the probe's
-# own check lines (status codes, curl's error, the disk figure, a start timeout; never a credential). Where it goes today: the host journal only
-# (journalctl -t freighter-health -p err). Nothing forwards it to a human yet; wiring it to the fleet's alerting is a separate step that
-# needs that system's own credential.
+# own check lines (status codes, curl's error, the disk figure, a start timeout; never a credential). Only lines of the FAILED run are
+# quoted: the match is on that run's invocation id (the probe's own output carries _SYSTEMD_INVOCATION_ID; systemd's own lines about the
+# unit, such as a start timeout, carry INVOCATION_ID), never on the unit's whole journal, which would also quote earlier, healthy runs.
+# Where it goes today: the host journal only (journalctl -t freighter-health -p err). Nothing forwards it to a human yet; wiring it to
+# the fleet's alerting is a separate step that needs that system's own credential.
 [Unit]
 Description=Freighter health probe FAILED (%i): record it in the journal at error priority
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'msg=$$(journalctl -u "%i" -n 20 --no-pager -o cat | grep -E -e "-> |curl: |^data disk free |timed out" | tail -n 4 | tr "\n" " " | cut -c1-400); echo "FREIGHTER HEALTH FAILED: %i: $${msg}" | systemd-cat -t freighter-health -p err'
+ExecStart=/bin/sh -c 'id=$$(systemctl show -p InvocationID --value "%i"); msg=$$(journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID=$${id:-none} + INVOCATION_ID=$${id:-none} | grep -E -e "-> |curl: |^data disk free |timed out" | tail -n 4 | tr "\n" " " | cut -c1-400); echo "FREIGHTER HEALTH FAILED: %i: $${msg}" | systemd-cat -t freighter-health -p err'

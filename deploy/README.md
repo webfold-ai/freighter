@@ -69,8 +69,11 @@ one `ExecStart` line, run in order; the first failing one fails the unit:
 Settings come from `/etc/freighter/health.conf` (`health.conf.example`; no secret in it). The probe credential is read by curl only, from a
 0600 netrc file (`--netrc-file`): never on a command line, in the environment or in the journal. Only status codes and MB figures are logged.
 
-A run is bounded: `TimeoutStartSec=60`. A check that hangs (for example `df` on a stale mount) fails the run on the timeout, and
-`OnFailure` fires as for any other failed check. Without the bound the oneshot would wait forever and the timer would never fire again.
+Each command is bounded, and so is the whole run. `TimeoutStartSec=20` applies to EACH command of this `Type=oneshot` unit, not to the run:
+a check that hangs (for example `df` on a stale mount) fails the run after 20 s, and `OnFailure` fires as for any other failed check.
+`RuntimeMaxSec=` has no effect on a oneshot unit, so the whole run is bounded by arithmetic: 5 commands × 20 s = at most 100 s, inside the
+5-minute timer tick (a timer does not start a unit that is still running). Adding a check lowers that headroom: keep commands × 20 s
+under 300 s. Without these bounds the oneshot could wait forever and the timer would never fire again.
 
 What the probe does NOT protect, accepted for an interim unit:
 
@@ -82,14 +85,16 @@ What the probe does NOT protect, accepted for an interim unit:
 - The probe runs as root; `systemd-analyze security freighter-health.service` rates it about 8.7 EXPOSED. Acceptable for an interim unit
   that reads one file and makes loopback and internal HTTP calls; the permanent Rust probe should run unprivileged.
 
-**Troubleshooting.** `oci credential file <path> -> UNREADABLE` means the netrc file is missing, not readable by root, or under `/home`
-(which `ProtectHome=true` hides from the unit); keep it under `/etc/freighter/`. Without that check curl treats a missing file as optional
-and the run only says `oci GET /v2/ -> 401`. `start operation timed out` means a check hung past the 60 s bound.
+**Troubleshooting.** `oci credential file <path> -> UNREADABLE` means the netrc file is missing or under `/home` (which
+`ProtectHome=true` hides from the unit); keep it under `/etc/freighter/`. Its mode is not the cause: the probe runs as root, which reads
+even a mode-000 file. Without that check curl treats a missing file as optional and the run only says `oci GET /v2/ -> 401`.
+`start operation timed out` means one check hung past its 20 s bound.
 
 The timer runs the probe every 5 minutes on the wall clock (`OnCalendar`, so a failed run does not stop it) and 2 minutes after boot.
 
 **Where a failure goes today:** `OnFailure` starts `freighter-health-failed@<unit>.service`, which writes one error-priority line to the
-host journal (`journalctl -t freighter-health -p err`) quoting the failing check. Nothing forwards that line to a person yet: wiring it to the
+host journal (`journalctl -t freighter-health -p err`) quoting the failing check. It quotes only lines from the failed run (matched on
+that run's invocation id), never older runs of the unit. Nothing forwards that line to a person yet: wiring it to the
 fleet's alerting needs that system's own credential and is a separate step.
 
 Install (as root, after filling in the placeholders):
