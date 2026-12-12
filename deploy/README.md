@@ -1,7 +1,15 @@
 # deploy/: host units for running Freighter on a plain systemd host
 
-These units go next to the registry's own unit (the one started with `--private-registry`). They hold no secret and no host-specific value;
-every address is a `<placeholder>` to fill in on the host.
+These units go next to the registry's own unit (the one started with `--private-registry`). They hold no secret. Every network address
+is a `<placeholder>` to fill in on the host, but three host-specific values ARE baked in and must match the host (or be overridden with a
+drop-in, or in `health.conf`):
+
+- the registry unit's name, `freighter-production.service` (the ingress service orders itself `After=` it);
+- the registry's loopback OCI listener, `127.0.0.1:3100` (the forwarder's target);
+- the registry data directory, `/var/lib/private/freighter-production` (`FREIGHTER_HEALTH_DATA_DIR` in `health.conf.example`).
+
+Ports: the registry's Cargo surface listens on loopback port 3000 (the probe's first check calls it there) and its OCI surface on loopback
+port 3100 (the ingress forwards to it; the probe's OCI checks reach it through the ingress).
 
 ## The internal-network ingress: `systemd/freighter-oci-ingress.{socket,service}`
 
@@ -18,10 +26,35 @@ What this does and does not do:
 - **Plaintext.** No TLS is added, so Basic credentials cross the internal network in clear. A Docker client needs the registry in
   `insecure-registries` (or a TLS ingress instead of this one).
 - The registry sees every client as `127.0.0.1`: its logs lose the client address.
-- Port 3100 also carries the registry's Cargo surface; its configured download and API endpoints still name loopback, so Cargo clients on
-  other hosts are not served correctly through this ingress (OCI clients are).
+- Only port 3100 (OCI) is forwarded. The Cargo surface (loopback port 3000) is not exposed by this ingress, and its configured download
+  and API endpoints name loopback, so Cargo clients on other hosts are not served through it (OCI clients are).
 - A registration window (`allow_registration: true`) must never be open while the ingress is up: stop the socket first.
 - Turn it off with `systemctl disable --now freighter-oci-ingress.socket freighter-oci-ingress.service`.
+
+### Who may connect: the allow-list
+
+The committed socket admits loopback only (`IPAddressDeny=any`, `IPAddressAllow=localhost`); a client from any other address is refused.
+On a socket-activated service only the SOCKET unit's list filters clients: a list on the service does not apply to the sockets it is
+handed (`systemd.resource-control(5)`). The service carries the same loopback-only list to bound the forwarder's own outbound connection.
+
+Admit the internal network with a drop-in on the socket, never by editing the committed unit. The range must include the host's own
+internal address, because the health probe's OCI checks reach the ingress at that address:
+
+```
+# /etc/systemd/system/freighter-oci-ingress.socket.d/allow-internal.conf
+[Socket]
+IPAddressAllow=<internal-subnet>/<prefix>
+```
+
+then `systemctl daemon-reload && systemctl restart freighter-oci-ingress.socket`, and check it with
+`systemctl show -p IPAddressAllow freighter-oci-ingress.socket`.
+
+### Limits it does not have
+
+`systemd-socket-proxyd` has **no idle timeout and no per-source limit**. With the committed `--connections-max=256`, any host inside the
+allow-list can hold the ingress with 256 idle connections, and every other internal client is then refused until those close. The
+registry's own loopback listener is unaffected (local clients and the registry itself keep working). Keepalive or idle limits would need a
+different forwarder; this one cannot be configured for them.
 
 ## The health probe: `systemd/freighter-health.{service,timer}` and `freighter-health-failed@.service` (INTERIM)
 
@@ -35,6 +68,23 @@ one `ExecStart` line, run in order; the first failing one fails the unit:
 
 Settings come from `/etc/freighter/health.conf` (`health.conf.example`; no secret in it). The probe credential is read by curl only, from a
 0600 netrc file (`--netrc-file`): never on a command line, in the environment or in the journal. Only status codes and MB figures are logged.
+
+A run is bounded: `TimeoutStartSec=60`. A check that hangs (for example `df` on a stale mount) fails the run on the timeout, and
+`OnFailure` fires as for any other failed check. Without the bound the oneshot would wait forever and the timer would never fire again.
+
+What the probe does NOT protect, accepted for an interim unit:
+
+- **The probe credential crosses the internal network in clear every 5 minutes** (Basic auth over the plaintext ingress). Mint it for
+  this purpose only; the target is a read-only, OCI-scope credential. Passing it with `LoadCredential=` instead of a netrc path is the
+  better mechanism for the permanent form.
+- When a check cannot connect, curl's own error line (in the host journal, and quoted by the failure line) names the host and port it
+  tried. That stays in the host journal; nothing forwards it.
+- The probe runs as root; `systemd-analyze security freighter-health.service` rates it about 8.7 EXPOSED. Acceptable for an interim unit
+  that reads one file and makes loopback and internal HTTP calls; the permanent Rust probe should run unprivileged.
+
+**Troubleshooting.** `oci credential file <path> -> UNREADABLE` means the netrc file is missing, not readable by root, or under `/home`
+(which `ProtectHome=true` hides from the unit); keep it under `/etc/freighter/`. Without that check curl treats a missing file as optional
+and the run only says `oci GET /v2/ -> 401`. `start operation timed out` means a check hung past the 60 s bound.
 
 The timer runs the probe every 5 minutes on the wall clock (`OnCalendar`, so a failed run does not stop it) and 2 minutes after boot.
 

@@ -14,3 +14,7 @@ ProtectHome=true
 NoNewPrivileges=true
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# The forwarder itself only ever talks to the loopback registry. This list bounds the forwarder's OWN sockets (its connection to
+# 127.0.0.1:3100); it does not filter clients, whose connections arrive through the socket unit and are filtered there.
+IPAddressDeny=any
+IPAddressAllow=localhost

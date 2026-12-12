@@ -9,6 +9,11 @@ Description=Freighter registry internal ingress on port 3100 (TCP forward to the
 ListenStream=<internal-address>:3100
 FreeBind=true
 NoDelay=true
+# Who may connect. On a socket-activated service only the SOCKET unit's list filters clients: a list on the service does not apply to
+# sockets passed in by activation (systemd.resource-control(5)). Committed default: loopback only. Admit the internal network with a
+# drop-in (deploy/README.md), never by editing this line; the drop-in must cover the host's own internal address (the health probe uses it).
+IPAddressDeny=any
+IPAddressAllow=localhost
 
 [Install]
 WantedBy=sockets.target
