@@ -36,19 +36,19 @@ What this does and does not do:
 The committed socket declares loopback only (`IPAddressDeny=any`, `IPAddressAllow=localhost`). systemd enforces these lists with a
 cgroup-BPF program, so **whether they filter anything depends on the host**:
 
-- **On a VM or bare-metal host, or a privileged container, where systemd can load cgroup-BPF:** the list filters. A client outside
-  it gets no answer: its packets are dropped, so curl times out instead of being refused.
-- **In an unprivileged LXC container: the list is NOT enforced.** The container cannot load cgroup-BPF. systemd still accepts the lines
-  and `systemctl show` still lists them, but nothing is attached. Measured on an unprivileged LXC guest: with the drop-in below
-  installed and listed, a peer outside the list still got `401` from `/v2/`. The guest saw the peer's own address, with no address
-  rewriting in between. systemd logs no warning for the unit, and `systemctl show` looks the same as on a host that enforces it.
+- **Where systemd can load cgroup-BPF, the list filters.** Measured on a VM (KVM): a client outside the list gets no answer, its
+  packets are dropped, so curl times out instead of being refused. Expected, not measured: the same on bare metal and in a privileged
+  container.
+- **In an unprivileged LXC container: the list is NOT enforced.** systemd still accepts the lines and `systemctl show` still
+  lists them, but a client outside the list still reaches the registry under its own address. The cause is that the container cannot
+  load cgroup-BPF (inferred from the measurement; systemd does not report it). systemd logs no warning for the unit, and `systemctl
+  show` looks the same as on a host that enforces it.
 
 So on an unprivileged LXC guest the only network limit on this ingress is **the network itself**: every host that routes to the guest
-reaches the registry, and the registry's authentication and admission are the only controls left. For the deployment this was
-measured on, that limit is accepted for now: the owner's trial decision admits the whole internal network. Least privilege comes later,
-from a filter that runs where it is enforced. Two candidates: the hypervisor's firewall on the guest's network interface, or an nftables
-rule in the guest's own network namespace (an unprivileged container owns its namespace). Check either one with the test under
-"Verifying enforcement" below.
+reaches the registry, and the registry's authentication and admission are the only controls left. To narrow it, use a filter that
+runs where it is enforced. Two candidates: the hypervisor's firewall on the guest's network interface, or an nftables rule in the
+guest's own network namespace (an unprivileged container owns its namespace). Check either one with the test under "Verifying
+enforcement" below.
 
 On a socket-activated service only the SOCKET unit's list filters clients: a list on the service does not apply to the sockets it is
 handed (`systemd.resource-control(5)`). The service carries the same loopback-only list to bound the forwarder's own outbound
