@@ -11,7 +11,13 @@ OnFailure=freighter-health-failed@%n.service
 
 [Service]
 Type=oneshot
+# A hung check (df on a stale mount, a stuck connect) must FAIL the run, not hang it: without a bound the oneshot waits forever, the timer
+# never fires again and OnFailure never runs. 60 s covers the four checks (each curl is capped at 10 s).
+TimeoutStartSec=60
 EnvironmentFile=/etc/freighter/health.conf
+# 0. The probe credential file must be readable: curl treats a missing --netrc-file as optional and would only report "oci -> 401".
+#    Common cause: the file sits under /home, which ProtectHome=true hides from this unit. Only the path is logged, never its content.
+ExecStartPre=/bin/sh -c 'test -r "$${FREIGHTER_HEALTH_OCI_NETRC}" || { echo "oci credential file $${FREIGHTER_HEALTH_OCI_NETRC} -> UNREADABLE (missing, wrong mode, or hidden by ProtectHome=true)"; exit 1; }'
 # 1. Cargo surface: GET / must answer 2xx.
 ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 10 --output /dev/null --write-out "cargo GET / -> %%{http_code}\n" ${FREIGHTER_HEALTH_CARGO_URL}/
 # 2. OCI surface: GET /v2/ WITH the probe credential must answer 2xx (401 = auth broken, 404 = OCI off, 000 = not listening).
