@@ -15,6 +15,7 @@ NoNewPrivileges=true
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 # The forwarder itself only ever talks to the loopback registry. This list bounds the forwarder's OWN sockets (its connection to
-# 127.0.0.1:3100); it does not filter clients, whose connections arrive through the socket unit and are filtered there.
+# 127.0.0.1:3100); it does not filter clients, whose connections arrive through the socket unit and are filtered there. Like the socket's
+# list, it is enforced only where systemd can load cgroup-BPF; in an unprivileged LXC container it is listed but not applied.
 IPAddressDeny=any
 IPAddressAllow=localhost
